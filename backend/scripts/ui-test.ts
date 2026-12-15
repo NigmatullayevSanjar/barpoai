@@ -281,7 +281,9 @@ try {
     .getByRole('dialog')
     .getByLabel(/Zona nomi/)
     .fill('A blok');
-  await adminPage.getByRole('dialog').getByLabel('Zona turi').selectOption('block');
+  // Zona ierarxiyasi (2026-12-15): ildizda tur faqat «Blok», tanlab bo'lmaydi
+  assert.equal(await adminPage.getByRole('dialog').getByLabel('Zona turi').inputValue(), 'block');
+  assert.ok(await adminPage.getByRole('dialog').getByLabel('Zona turi').isDisabled());
   await adminPage.getByRole('dialog').getByLabel('Qavatlar soni').fill('9');
   await adminPage
     .getByRole('dialog')

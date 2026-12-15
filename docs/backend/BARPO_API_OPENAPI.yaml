@@ -6196,8 +6196,8 @@ paths:
               additionalProperties: false
   /v1/finance/payroll/employees:
     get:
-      summary: Ish haqi yozuvi uchun tanlanadigan faol xodimlar (ism, rol, lavozim); buxgalterda `employees.read` yo‘q, shu
-        sabab alohida
+      summary: "Ish haqi yozuvi uchun tanlanadigan faol xodimlar (ism, rol, lavozim): faqat shu obyektga biriktirilganlar;
+        buxgalterda `employees.read` yo‘q, shu sabab alohida"
       operationId: get_v1_finance_payroll_employees
       security:
         - bearerAuth: []

@@ -7,7 +7,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { api, ApiError, type ListResponse } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorMessage, useT } from '@/lib/i18n';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, trimZeros } from '@/lib/format';
 import { Alert, Badge, Button, EmptyState, Input, Modal, PageHeader } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { useApiError, type Plan } from './pages';
@@ -89,7 +89,7 @@ export function PlansPage() {
     form.reset({
       code: plan.code,
       version: plan.version,
-      monthly_price: plan.monthly_price,
+      monthly_price: trimZeros(plan.monthly_price),
       users: plan.limits.users ?? 0,
       projects: plan.limits.projects ?? 0,
       storage_mb: plan.limits.storage_mb ?? 0,

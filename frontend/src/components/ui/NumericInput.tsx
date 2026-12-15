@@ -29,6 +29,9 @@ function caretAt(shown: string, count: number) {
   return shown.length;
 }
 const countSolid = (v: string) => ungroupDigits(v).length;
+/** Butun qism chegarasi (egasi, 2026-12-15): ko'pi bilan 12 raqam — 999 999 999 999; kasr qismi alohida. */
+const MAX_INT_DIGITS = 12;
+const intDigits = (raw: string) => (raw.replace(/^-/, '').split(/[.,]/)[0] ?? '').length;
 
 type Props = InputHTMLAttributes<HTMLInputElement>;
 export const NumericInput = forwardRef<HTMLInputElement, Props>(function NumericInput(
@@ -68,6 +71,13 @@ export const NumericInput = forwardRef<HTMLInputElement, Props>(function Numeric
         raw = raw.slice(0, before - 1) + raw.slice(before);
         before -= 1;
       } else if (inputType === 'deleteContentForward') raw = raw.slice(0, before) + raw.slice(before + 1);
+    }
+    // Chegaradan oshgan yozuv qabul qilinmaydi: oldingi qiymat va kursor o'rni qaytadi.
+    if (intDigits(raw) > MAX_INT_DIGITS && intDigits(raw) > intDigits(previous)) {
+      node.value = groupDigits(previous);
+      const at = caretAt(node.value, Math.max(0, before - (raw.length - previous.length)));
+      node.setSelectionRange(at, at);
+      return;
     }
     node.value = raw;
     onChange?.(e);

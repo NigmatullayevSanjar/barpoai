@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorMessage, useT } from '@/lib/i18n';
-import { formatQuantity, unitLabel } from '@/lib/format';
+import { formatQuantity, trimZeros, unitLabel } from '@/lib/format';
 import { Alert, Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { useToast } from '@/components/ui/Toast';
@@ -370,7 +370,7 @@ export function MinimumModal({
   onClose: () => void;
 }) {
   const { t } = useT();
-  const [qty, setQty] = useState(balance.minimum_quantity);
+  const [qty, setQty] = useState(trimZeros(balance.minimum_quantity));
   const save = useStockMutation(
     () =>
       api(`/v1/stock/accounts/${account.id}/minimum`, {
@@ -416,7 +416,7 @@ export function CommandActionModal({
   onClose: () => void;
 }) {
   const { t } = useT();
-  const [qty, setQty] = useState(command.remaining_quantity);
+  const [qty, setQty] = useState(trimZeros(command.remaining_quantity));
   const [reason, setReason] = useState('');
   const save = useStockMutation(
     () =>

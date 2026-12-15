@@ -24,7 +24,12 @@ export type Project = {
   fact_total?: string;
 };
 export type ZoneKind = 'block' | 'entrance' | 'floor' | 'other';
-export const zoneKinds: ZoneKind[] = ['block', 'entrance', 'floor', 'other'];
+/**
+ * Zona ierarxiyasi (egasi, 2026-12-15): ildizda Blok, Blok ichida Qavat, Qavat ichida Kirish yo'lagi.
+ * Ota-zona turiga qarab yangi zonaning yagona turi; null — bu zona ichida yangi zona ochilmaydi.
+ */
+export const childZoneKind = (parent: ZoneKind | null): ZoneKind | null =>
+  parent === null ? 'block' : parent === 'block' ? 'floor' : parent === 'floor' ? 'entrance' : null;
 /** Blok holati serverda sanalardan hisoblanadi (qo'lda o'zgartirilmaydi). */
 export type ZoneStatus = 'waiting' | 'active' | 'delayed' | 'completed';
 export const zoneStatuses: ZoneStatus[] = ['waiting', 'active', 'delayed', 'completed'];

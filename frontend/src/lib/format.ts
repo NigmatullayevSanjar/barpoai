@@ -38,6 +38,12 @@ export const setUnitLang = (lang: 'uz' | 'ru') => {
 };
 /** Birlik kodi → qisqa nom (`pcs` → «dona» / «шт»); lug'atda yo'q birlik (kg, m2) o'zicha. */
 export const unitLabel = (unit: string) => (unitLang === 'ru' ? ru : uz)[`unit.${unit}`] ?? unit;
+/**
+ * Serverdan kelgan decimal satrni formaga qo'yishdan oldin kasrdagi ortiqcha nollar olib tashlanadi
+ * (egasi, 2026-12-15): "20.000000" → "20", "65.40" → "65.4". Matn ustida, `Number` siz.
+ */
+export const trimZeros = (value: string) =>
+  /^-?\d+\.\d*$/.test(value) ? value.replace(/\.?0+$/, '') : value;
 export function formatQuantity(value: string | number | null | undefined, unit?: string | null) {
   if (value === null || value === undefined || value === '') return '—';
   const n = Number(value);
