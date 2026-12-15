@@ -188,8 +188,7 @@ export const erpRu: Record<string, string> = {
   'premises.kind.commercial': 'Коммерческое',
   'premises.kind.parking': 'Паркинг',
   'premises.kind.storage': 'Кладовая',
-  'premises.import_hint':
-    'Загрузите файл .xlsx: сначала скачайте шаблон и заполните его. Файл проверяется перед загрузкой, ничего не сохраняется.',
+  'premises.import_hint': 'Загрузите файл .xlsx. Файл проверяется перед загрузкой, ничего не сохраняется.',
   'premises.import_columns': 'Колонки',
   'premises.import_columns_list': 'Блок, Подъезд, Этаж, Номер, Тип, Комнаты, Площадь, м²',
   'premises.import_file': 'Файл',

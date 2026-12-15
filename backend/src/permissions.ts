@@ -377,6 +377,20 @@ export async function projectScope(db: Db, actor: Row, id: string) {
     );
   return project;
 }
+/**
+ * Xodimlar doirasi (egasi, 2026-12-15): admin hammani ko'radi; boshqa rol (bosh muhandis) faqat o'zini va
+ * o'zi biriktirilgan faol obyektlardagi xodimlarni. `sql(p)` — `users u` uchun shart, `p` o'rniga `userId` beriladi.
+ */
+export function employeeScope(actor: Row) {
+  return {
+    userId: actor.role === 'tenant_admin' ? null : (actor.id as string),
+    sql: (p: string) =>
+      `(${p}::uuid IS NULL OR u.id=${p}::uuid OR EXISTS(SELECT 1 FROM project_assignments a1
+         JOIN project_assignments a2 ON a2.tenant_id=a1.tenant_id AND a2.project_id=a1.project_id AND a2.user_id=${p}::uuid
+         JOIN projects sp ON sp.tenant_id=a1.tenant_id AND sp.id=a1.project_id AND sp.archived_at IS NULL
+         WHERE a1.tenant_id=u.tenant_id AND a1.user_id=u.id))`,
+  };
+}
 export async function accountScope(db: Db, actor: Row, id: string, custodySelf = true) {
   const account = await one(db, 'SELECT * FROM stock_accounts WHERE tenant_id=$1 AND id=$2', [
     actor.tenant_id,

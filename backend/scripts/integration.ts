@@ -233,6 +233,23 @@ try {
   );
   await call('GET', '/v1/employees?active=yes', undefined, adminToken, undefined, 400);
   passed.push('Project and employee lists filter by q, status, role and active on the server');
+  // Egasi (2026-12-15): bosh muhandis faqat o'z obyektidagi xodimlarni ko'radi; ish haqi ro'yxati — faqat obyekt xodimlari
+  // A obyekt a'zolari: yaratuvchi admin ham biriktirilgan; biriktirilmagan prorab, manager2, omborchi2 — yo'q
+  const assignedIds = (await call('GET', '/v1/employees?limit=100', undefined, adminToken)).items
+    .filter((e: any) => e.projects.some((p: any) => p.project_id === project.id))
+    .map((e: any) => e.id)
+    .sort();
+  for (const u of [foreman2, warehouseManager, financier, accountant, manager]) assert.ok(assignedIds.includes(u.id));
+  assert.ok(!assignedIds.includes(foreman.id));
+  const managerList = await call('GET', '/v1/employees?limit=100', undefined, manager.token);
+  assert.deepEqual(managerList.items.map((e: any) => e.id).sort(), assignedIds);
+  assert.equal(managerList.summary.total, assignedIds.length);
+  await call('GET', `/v1/employees/${foreman.id}`, undefined, manager.token, undefined, 404);
+  await call('GET', `/v1/employees/${foreman2.id}`, undefined, manager.token);
+  await call('GET', `/v1/employees/${foreman.id}`, undefined, adminToken);
+  const payrollPick = await call('GET', `/v1/finance/payroll/employees?project_id=${project.id}`, undefined, accountant.token);
+  assert.deepEqual(payrollPick.items.map((e: any) => e.id).sort(), assignedIds);
+  passed.push('Manager sees only employees of own projects; payroll employee picker lists only the project employees');
   // ---- API-09: obyekt qidiruvi (kod, buyurtmachi, manzil, status) va prorab doirasi
   const projectB = await call(
     'POST',

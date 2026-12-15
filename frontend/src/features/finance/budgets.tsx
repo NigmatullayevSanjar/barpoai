@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import { formatMoney, monthStart } from '@/lib/format';
+import { formatMoney, monthStart, trimZeros } from '@/lib/format';
 import { displayCurrency } from '@/lib/currency-store';
 import { Button, Input, Modal, PageHeader, Segmented, Stat } from '@/components/ui';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -204,7 +204,7 @@ function BudgetModal({
 }) {
   const { t } = useT();
   const [month, setMonth] = useState(budget?.month.slice(0, 7) ?? monthStart().slice(0, 7));
-  const [amount, setAmount] = useState(budget?.amount ?? '');
+  const [amount, setAmount] = useState(trimZeros(budget?.amount ?? ''));
   const save = useFinanceMutation(
     () =>
       api('/v1/budgets', {

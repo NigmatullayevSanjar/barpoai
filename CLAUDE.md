@@ -111,7 +111,7 @@ The role page CRUD matrix and individual grants still exist in the API (`/v1/com
 - `backend`: `npm run build`, `npm test`, `npm run test:integration`, `npm run test:roles`, `npm run test:ui` (the last three each start a disposable PostgreSQL 17 in Docker; run at most two at a time), `npm run docs` after route or schema changes.
 - `frontend`: `pnpm typecheck`, `pnpm build`.
 - On a running local stack: `npm run qa:smoke` then confirm no `QA-` company is left; post-pull procedure for Claude Code: `docs/tests/CLAUDE_CODE_PULL_TEKSHIRUVI.md`.
-- Last recorded counts (2026-11-29): unit 42, integration 117 checks, UI 69 checks, role matrix 10 roles with no findings (brigadier removed 2026-11-23, PTO engineer added 2026-11-24). Counts only grow; a lower count means a removed check and needs an explanation.
+- Last recorded counts (2026-12-15): unit 42, integration 118 checks, UI 69 checks, role matrix 10 roles with no findings (brigadier removed 2026-11-23, PTO engineer added 2026-11-24). Counts only grow; a lower count means a removed check and needs an explanation.
 
 ## Deployment
 
@@ -154,6 +154,7 @@ Everything below is merged into `main` (latest: PR #25, 2026-11-21).
 - Next PR (same branch): no price anywhere for the warehouse manager: opening balances post at the provisional cost (`cost_provisional`), inventory surpluses at the account's average cost (else provisional). The consumed share of an invoice price difference is booked on the consumptions of that material after the receipt (pro rata by quantity, journal pair inventory −/expense + tagged `price_document_id`, migration 038), so the estimate line «Fakt» includes it; an invoice reversal reverses those pairs, a consumption reversal leaves them.
 - Invite link fix (branch `claude/project-thread-hwpaxt`): `registration_url` is a full URL built from the first entry of the comma-separated `APP_ORIGIN` (`publicOrigin()` in `http.ts`), e.g. `https://barpoai.uz/register#token=…`; before, a list such as `https://barpoai.uz,https://www.barpoai.uz` was pasted whole into the link. `/register` reads the token from the hash (or `?token=`). `appOrigin()` also strips a value pasted with its own name (`APP_ORIGIN=https://…`, as happened on production) and surrounding quotes, so links and the origin check stay correct.
 - PTO engineer role D44 (migration 039): `pto_engineer` with its own «PTO paneli» dashboard and Telegram menu; N-02 fixed: the act routes check the `estimates` page, so the chief engineer and the PTO engineer open acts without the finance page.
+- Owner requests 2026-12-15 (UI-level zone hierarchy, API unchanged): a new zone picks its parent first and gets the only allowed kind (root → block, block → floor, floor → entrance; «other» is no longer offered, legacy zones keep theirs); premises import modal has no template button (the tab header keeps it); `NumericInput` refuses more than 12 integer digits; prefilled decimals drop trailing zeros (`trimZeros` in `lib/format.ts`); the payroll employee picker lists only employees assigned to the period's project; non-admin roles (the chief engineer) see in `/v1/employees` and `/v1/employees/:id` only themselves and people sharing an active project (`employeeScope` in `permissions.ts`).
 
 **Open items** (fix only when the owner says):
 

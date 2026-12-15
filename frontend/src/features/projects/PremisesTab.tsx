@@ -5,7 +5,7 @@ import { api, ApiError, qs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { saveBase64File } from '@/lib/download';
 import { errorMessage, useT } from '@/lib/i18n';
-import { formatQuantity } from '@/lib/format';
+import { formatQuantity, trimZeros } from '@/lib/format';
 import {
   Alert,
   Badge,
@@ -284,7 +284,7 @@ function PremiseModal({
   const [zoneId, setZoneId] = useState(premise?.zone_id ?? '');
   const [floor, setFloor] = useState(premise?.floor != null ? String(premise.floor) : '');
   const [rooms, setRooms] = useState(premise?.rooms != null ? String(premise.rooms) : '');
-  const [area, setArea] = useState(premise?.area_m2 ?? '');
+  const [area, setArea] = useState(trimZeros(premise?.area_m2 ?? ''));
   const [error, setError] = useState('');
   const [touched, setTouched] = useState(false);
   const areaNorm = area.trim().replace(',', '.');
@@ -440,7 +440,6 @@ function ImportModal({
 }) {
   const { t } = useT();
   const toast = useToast();
-  const template = useTemplateDownload(d.id);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fileName, setFileName] = useState('');
   const [preview, setPreview] = useState<PremiseImportPreview | null>(null);
@@ -517,16 +516,6 @@ function ImportModal({
             <p className="text-sm">
               <b>{t('premises.import_columns')}:</b> {t('premises.import_columns_list')}
             </p>
-            <span className="row">
-              <Button
-                variant="secondary"
-                icon={<Download />}
-                loading={template.isPending}
-                onClick={() => template.mutate()}
-              >
-                {t('premises.template')}
-              </Button>
-            </span>
             <label className="field">
               <span className="field-label">{t('premises.import_file')}</span>
               <span className="btn btn-secondary" style={{ width: 'fit-content' }}>

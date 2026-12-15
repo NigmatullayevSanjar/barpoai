@@ -8,7 +8,7 @@ import { api, apiAll, ApiError, randomId } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { DetailError } from '@/app/guards';
 import { errorMessage, useT } from '@/lib/i18n';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, trimZeros } from '@/lib/format';
 import { displayCurrency } from '@/lib/currency-store';
 import {
   Badge,
@@ -37,7 +37,7 @@ import { FloorProgressTab } from './FloorProgressTab';
 import { BlocksSection } from './BlocksSection';
 import { useImageSrc } from './blocks';
 import {
-  zoneKinds,
+  childZoneKind,
   type Employee,
   type FinanceItem,
   type Member,
@@ -444,7 +444,7 @@ function EditProjectModal({
       // Sana maydonlari faqat YYYY-MM-DD qabul qiladi (server ham shuni kutadi).
       planned_start: d.planned_start?.slice(0, 10) ?? '',
       planned_end: d.planned_end?.slice(0, 10) ?? '',
-      area_m2: d.area_m2 ?? '',
+      area_m2: trimZeros(d.area_m2 ?? ''),
       forecast_end: d.forecast_end?.slice(0, 10) ?? '',
       actual_start: d.actual_start?.slice(0, 10) ?? '',
       actual_end: d.actual_end?.slice(0, 10) ?? '',
@@ -587,9 +587,9 @@ function ZonesTab({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [parent, setParent] = useState('');
-  const [kind, setKind] = useState<ZoneKind>('other');
   const [floors, setFloors] = useState('');
   const [editing, setEditing] = useState<Zone | null>(null);
+  const kind = childZoneKind(d.zones.find((z) => z.id === parent)?.kind ?? null) ?? 'block';
   const create = useMutation({
     mutationFn: () =>
       api(`/v1/projects/${d.id}/zones`, {
@@ -606,7 +606,6 @@ function ZonesTab({
       setOpen(false);
       setName('');
       setParent('');
-      setKind('other');
       setFloors('');
       toast.success(t('common.saved'));
     },
@@ -694,21 +693,26 @@ function ZonesTab({
         }
       >
         <div className="stack">
-          <Input label={t('projects.zone_name')} value={name} onChange={(e) => setName(e.target.value)} />
-          <ZoneKindFields kind={kind} floors={floors} onKind={setKind} onFloors={setFloors} />
           <Select
             label={t('projects.zone_parent')}
             value={parent}
-            onChange={(e) => setParent(e.target.value)}
+            onChange={(e) => {
+              setParent(e.target.value);
+              setFloors('');
+            }}
           >
             <option value="">{t('projects.zone_root')}</option>
-            {tree.map(({ zone, depth }) => (
-              <option key={zone.id} value={zone.id}>
-                {'— '.repeat(depth)}
-                {zone.name}
-              </option>
-            ))}
+            {tree
+              .filter(({ zone }) => childZoneKind(zone.kind) !== null)
+              .map(({ zone, depth }) => (
+                <option key={zone.id} value={zone.id}>
+                  {'— '.repeat(depth)}
+                  {zone.name} ({t(`projects.zone_kind.${zone.kind}`)})
+                </option>
+              ))}
           </Select>
+          <ZoneKindFields kinds={[kind]} kind={kind} floors={floors} onKind={() => {}} onFloors={setFloors} />
+          <Input label={t('projects.zone_name')} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
       </Modal>
       {editing && (
@@ -721,11 +725,13 @@ function ZonesTab({
 /** Qavatlar soni: bo'sh yoki 1..500 butun son (serverdagi zoneFloors bilan bir xil). */
 const floorsValid = (floors: string) => floors === '' || /^(?:[1-9]\d{0,2}|500)$/.test(floors);
 function ZoneKindFields({
+  kinds,
   kind,
   floors,
   onKind,
   onFloors,
 }: {
+  kinds: ZoneKind[];
   kind: ZoneKind;
   floors: string;
   onKind: (k: ZoneKind) => void;
@@ -734,8 +740,13 @@ function ZoneKindFields({
   const { t } = useT();
   return (
     <>
-      <Select label={t('projects.zone_kind')} value={kind} onChange={(e) => onKind(e.target.value as ZoneKind)}>
-        {zoneKinds.map((k) => (
+      <Select
+        label={t('projects.zone_kind')}
+        value={kind}
+        disabled={kinds.length < 2}
+        onChange={(e) => onKind(e.target.value as ZoneKind)}
+      >
+        {kinds.map((k) => (
           <option key={k} value={k}>
             {t(`projects.zone_kind.${k}`)}
           </option>
@@ -772,6 +783,9 @@ function EditZoneModal({
   const [name, setName] = useState(zone.name);
   const [kind, setKind] = useState<ZoneKind>(zone.kind);
   const [floors, setFloors] = useState(zone.floors_count ? String(zone.floors_count) : '');
+  // Ota-zonaga mos tur; eski (masalan «Boshqa») zona o'z turini saqlab qolishi mumkin.
+  const expected = childZoneKind(d.zones.find((z) => z.id === zone.parent_id)?.kind ?? null);
+  const kinds = [...new Set([...(expected ? [expected] : []), zone.kind])];
   const save = useMutation({
     mutationFn: () =>
       api(`/v1/projects/${d.id}/zones/${zone.id}`, {
@@ -815,7 +829,7 @@ function EditZoneModal({
     >
       <div className="stack">
         <Input label={t('projects.zone_name')} value={name} onChange={(e) => setName(e.target.value)} />
-        <ZoneKindFields kind={kind} floors={floors} onKind={setKind} onFloors={setFloors} />
+        <ZoneKindFields kinds={kinds} kind={kind} floors={floors} onKind={setKind} onFloors={setFloors} />
       </div>
     </Modal>
   );

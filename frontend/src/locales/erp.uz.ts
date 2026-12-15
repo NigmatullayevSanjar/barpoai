@@ -191,8 +191,7 @@ export const erpUz: Record<string, string> = {
   'premises.kind.commercial': 'Tijorat',
   'premises.kind.parking': 'Avtoturargoh',
   'premises.kind.storage': 'Omborxona',
-  'premises.import_hint':
-    '.xlsx faylni yuklang: avval shablonni yuklab oling va to‘ldiring. Yuklashdan oldin fayl tekshiriladi, hech narsa saqlanmaydi.',
+  'premises.import_hint': '.xlsx faylni yuklang. Yuklashdan oldin fayl tekshiriladi, hech narsa saqlanmaydi.',
   'premises.import_columns': 'Ustunlar',
   'premises.import_columns_list': 'Blok, Kirish, Qavat, Raqam, Tur, Xonalar, Maydon, m²',
   'premises.import_file': 'Fayl',

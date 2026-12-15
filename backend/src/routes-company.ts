@@ -25,6 +25,7 @@ import {
   allowed,
   delegatableRole,
   assertProjectRoleFree,
+  employeeScope,
 } from './permissions.js';
 import { hashPassword, token, digest } from './security.js';
 import { invariant } from './errors.js';
@@ -392,33 +393,39 @@ export function companyRoutes(add: (r: Endpoint) => void) {
       role: z.enum(tenantRoles).optional(),
       active: queryBool.optional(),
     }),
-    handler: async ({ db, actor, query }) => ({
-      // Figma "Xodimlar" KPI kartalari: jami, faol, nofaol (filtrsiz, sahifalashsiz).
-      summary: await one(
-        db,
-        'SELECT count(*)::int total,count(*) FILTER(WHERE active)::int active,count(*) FILTER(WHERE NOT active)::int inactive FROM users WHERE tenant_id=$1',
-        [actor.tenant_id],
-      ),
-      items: (
-        await db.query(
-          `SELECT u.id,u.login,u.display_name,u.phone,u.role,u.active,u.must_change_password,u.position,u.hired_at,u.version,u.created_at,
-             (SELECT coalesce(json_agg(json_build_object('project_id',a.project_id,'project_name',p.name) ORDER BY p.name),'[]') FROM project_assignments a JOIN projects p ON p.id=a.project_id WHERE a.tenant_id=u.tenant_id AND a.user_id=u.id AND p.archived_at IS NULL) projects,
-             EXISTS(SELECT 1 FROM telegram_accounts ta WHERE ta.user_id=u.id) telegram_linked
-           FROM users u WHERE u.tenant_id=$1
-             AND ($4::text IS NULL OR u.display_name ILIKE $4 ESCAPE '\\' OR u.login ILIKE $4 ESCAPE '\\' OR u.phone ILIKE $4 ESCAPE '\\' OR u.position ILIKE $4 ESCAPE '\\')
-             AND ($5::text IS NULL OR u.role=$5) AND ($6::boolean IS NULL OR u.active=$6)
-           ORDER BY u.display_name,u.id LIMIT $2 OFFSET $3`,
-          [
-            actor.tenant_id,
-            query.limit,
-            query.offset,
-            query.q ? likePattern(query.q) : null,
-            query.role ?? null,
-            query.active ?? null,
-          ],
-        )
-      ).rows,
-    }),
+    handler: async ({ db, actor, query }) => {
+      const scope = employeeScope(actor);
+      return {
+        // Figma "Xodimlar" KPI kartalari: jami, faol, nofaol (filtrsiz, sahifalashsiz).
+        summary: await one(
+          db,
+          `SELECT count(*)::int total,count(*) FILTER(WHERE active)::int active,count(*) FILTER(WHERE NOT active)::int inactive
+             FROM users u WHERE u.tenant_id=$1 AND ${scope.sql('$2')}`,
+          [actor.tenant_id, scope.userId],
+        ),
+        items: (
+          await db.query(
+            `SELECT u.id,u.login,u.display_name,u.phone,u.role,u.active,u.must_change_password,u.position,u.hired_at,u.version,u.created_at,
+               (SELECT coalesce(json_agg(json_build_object('project_id',a.project_id,'project_name',p.name) ORDER BY p.name),'[]') FROM project_assignments a JOIN projects p ON p.id=a.project_id WHERE a.tenant_id=u.tenant_id AND a.user_id=u.id AND p.archived_at IS NULL) projects,
+               EXISTS(SELECT 1 FROM telegram_accounts ta WHERE ta.user_id=u.id) telegram_linked
+             FROM users u WHERE u.tenant_id=$1
+               AND ($4::text IS NULL OR u.display_name ILIKE $4 ESCAPE '\\' OR u.login ILIKE $4 ESCAPE '\\' OR u.phone ILIKE $4 ESCAPE '\\' OR u.position ILIKE $4 ESCAPE '\\')
+               AND ($5::text IS NULL OR u.role=$5) AND ($6::boolean IS NULL OR u.active=$6)
+               AND ${scope.sql('$7')}
+             ORDER BY u.display_name,u.id LIMIT $2 OFFSET $3`,
+            [
+              actor.tenant_id,
+              query.limit,
+              query.offset,
+              query.q ? likePattern(query.q) : null,
+              query.role ?? null,
+              query.active ?? null,
+              scope.userId,
+            ],
+          )
+        ).rows,
+      };
+    },
   });
   const employeeRole = z.enum([
     'foreman',
