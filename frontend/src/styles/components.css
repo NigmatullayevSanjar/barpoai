@@ -662,6 +662,11 @@
     box-shadow 0.15s,
     border-color 0.15s;
 }
+button.stat-link {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
 .stat-link:hover {
   text-decoration: none;
   box-shadow: var(--shadow);

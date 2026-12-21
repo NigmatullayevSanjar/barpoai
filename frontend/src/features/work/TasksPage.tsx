@@ -642,7 +642,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {isReviewer && d.status === 'submitted' && (
                 <Button
                   variant="danger"
-                  disabled={note.trim().length < 5}
                   onClick={() => transition.mutate('returned')}
                   loading={transition.isPending}
                 >
@@ -650,11 +649,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 </Button>
               )}
             </div>
-            {isReviewer && d.status === 'submitted' && (
-              <p className="muted text-xs">
-                {t('tasks.return_reason')}: {t('common.reason_hint')}
-              </p>
-            )}
           </section>
         )}
         <section>
@@ -709,7 +703,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             <p>{t('tasks.archive_confirm')}</p>
             <Textarea
               label={t('common.reason')}
-              hint={t('common.reason_hint')}
+              hint={t('common.reason_optional')}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />

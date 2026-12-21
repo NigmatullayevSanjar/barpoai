@@ -153,7 +153,7 @@ export const stockRu: Record<string, string> = {
   'stock.fulfill_from': 'С какого склада',
   'stock.fulfill_to': 'Кому (счёт бригадира)',
   'stock.request_sent': 'Заявка отправлена; заведующий складом уведомлён.',
-  'stock.materials_empty': 'Справочник материалов пуст',
+  'stock.materials_empty': 'По этому объекту нет материалов: смета не загружена и движений по складу не было',
   'stock.material_unit': 'Единица',
   'stock.saved': 'Движение сохранено',
   'stock.transfer_hint': 'Выдача создаёт резерв; после приёмки прорабом остаток переходит на его счёт.',

@@ -7,7 +7,7 @@ import { ChevronDown, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
 import { api, ApiError, randomId } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorMessage, useT } from '@/lib/i18n';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, trimZeros } from '@/lib/format';
 import { Button, Input, Modal } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { readAsBase64, useFileContent } from '@/features/work/model';
@@ -186,7 +186,7 @@ export function BlockModal({
     defaultValues: {
       name: zone?.name ?? '',
       floors_count: zone?.floors_count ? String(zone.floors_count) : '',
-      area_m2: zone?.area_m2 ?? '',
+      area_m2: trimZeros(zone?.area_m2 ?? ''),
       planned_start: dateInput(zone?.planned_start ?? null),
       planned_end: dateInput(zone?.planned_end ?? null),
       actual_start: dateInput(zone?.actual_start ?? null),

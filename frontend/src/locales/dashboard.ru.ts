@@ -5,7 +5,6 @@ export const dashboardRu: Record<string, string> = {
   'nav.stock_movements': 'Приход/расход',
   'nav.warehouses': 'Склады',
   'nav.requests': 'Заявки',
-  'nav.transfers': 'Перемещения',
   'nav.inventory': 'Инвентаризация',
   'nav.materials_catalog': 'Материалы',
   'nav.material_accept': 'Приёмка материалов',

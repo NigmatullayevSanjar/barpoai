@@ -197,13 +197,13 @@ export const roleNav: Partial<Record<Role, NavGroup[]>> = {
   ),
   // PTO injeneri (D44): smeta va dalolatnoma (smeta kartasidan), ish hajmi hisobotlari, ombor qoldig'i; vazifalar faqat ko'rish.
   pto_engineer: flat(nav.dashboard, nav.projects, nav.estimates, nav.tasks, nav.materials, nav.reports),
-  // Figma ombor mudiri: kirim/chiqim, omborlar (qoldiqlar), transferlar, inventarizatsiya, materiallar (talabnomalar yo'q, 2026-11-23).
+  // Figma ombor mudiri: kirim/chiqim, omborlar (qoldiqlar), inventarizatsiya, materiallar (talabnomalar yo'q, 2026-11-23;
+  // «Transferlar» olib tashlandi, egasi 2026-11-29 — chiqimlar «Kirim/Chiqim»da).
   // "Buyurtma" (yetkazuvchi buyurtmasi) va "Hisobdan chiqarish" ma'lumoti yo'q (D17).
   warehouse_manager: flat(
     nav.dashboard,
     item('stock', 'ArrowLeftRight', 'nav.stock_movements', '/app/stock?tab=movements'),
     item('stock', 'Boxes', 'nav.warehouses', '/app/stock?tab=balances'),
-    item('stock', 'GitCompare', 'nav.transfers', '/app/stock?tab=movements&kind=transfer'),
     item('stock', 'ClipboardList', 'nav.inventory', '/app/stock?tab=balances&inventory=1'),
     item('stock', 'Package', 'nav.materials_catalog', '/app/stock?tab=materials'),
     item('stock', 'ScrollText', 'stock.tab.customer', '/app/stock?tab=customer'),
@@ -259,7 +259,6 @@ export const roleNav: Partial<Record<Role, NavGroup[]>> = {
     {
       group: 'nav.group.admin',
       items: [
-        item('permissions', 'ShieldCheck'),
         item('billing', 'CreditCard'),
         item('camera', 'Cctv'),
         item('integrations', 'Plug'),

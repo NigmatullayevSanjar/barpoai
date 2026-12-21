@@ -38,6 +38,7 @@ export const uz: Record<string, string> = {
   'common.inactive': 'Nofaol',
   'common.reason': 'Sabab',
   'common.reason_hint': 'Kamida 5 ta belgi; audit jurnaliga yoziladi',
+  'common.reason_optional': 'Ixtiyoriy; audit jurnaliga yoziladi',
   'common.version_conflict': 'Ma’lumot boshqa oynada o‘zgargan. Sahifani yangilang.',
   'common.not_found': 'Sahifa topilmadi',
   'common.not_found_desc': 'Siz so‘ragan manzil mavjud emas yoki ko‘chirilgan.',
@@ -221,19 +222,6 @@ export const uz: Record<string, string> = {
   'notif.all': 'Barchasi',
 
   // ruxsatlar sahifasi
-  'perm.title': 'Rollar va sahifa ruxsatlari',
-  'perm.sub':
-    'Har bir kompaniya roli uchun sahifa bo‘yicha ko‘rish, yaratish, tahrirlash va o‘chirish huquqlarini alohida belgilang. Ko‘rish yopilsa sahifa menyuda chiqmaydi va API ham rad etadi.',
-  'perm.role': 'Rol',
-  'perm.page': 'Sahifa',
-  'perm.read': 'Ko‘rish',
-  'perm.create': 'Yaratish',
-  'perm.update': 'Tahrirlash',
-  'perm.delete': 'O‘chirish',
-  'perm.admin_only': 'faqat admin',
-  'perm.saved': 'Ruxsatlar saqlandi. Xodimning keyingi so‘rovida darhol amal qiladi.',
-  'perm.dirty': 'Saqlanmagan o‘zgarishlar bor',
-  'perm.save': 'O‘zgarishlarni saqlash',
 
   // platforma
   'platform.dashboard_title': 'Platforma boshqaruv paneli',
@@ -471,6 +459,10 @@ export const uz: Record<string, string> = {
   'error.UNAUTHORIZED': 'Sessiya tugagan. Qayta kiring.',
   'error.INVALID_CREDENTIALS': 'Domen, login yoki parol noto‘g‘ri.',
   'error.DOMAIN_TAKEN': 'Bu domen boshqa kompaniyada band. Boshqa domen tanlang.',
+  'error.PROJECT_ROLE_TAKEN': 'Bu obyektda shu roldagi xodim allaqachon bor (bitta obyektda bitta bosh muhandis, prorab, PTO injeneri, finansist va ombor mudiri). Avval eskisini obyektdan olib tashlang.',
+  'error.REPORT_RECIPIENT_MISSING': 'Hisobotni yuboradigan odam yo‘q: obyektga bosh muhandis biriktirilmagan.',
+  'error.REPORT_RECIPIENT_INVALID': 'Tanlangan xodimga hisobot yuborib bo‘lmaydi.',
+  'error.REPORT_NOT_RECIPIENT': 'Bu hisobot sizga yuborilmagan: uni faqat oluvchi tasdiqlaydi.',
   'error.LOGIN_TAKEN': 'Bu login kompaniyangizda band (nofaol xodim ham shu loginni egallaydi). Boshqa login tanlang yoki nofaol xodimni qayta faollashtiring.',
   'error.PHONE_TAKEN': 'Bu telefon raqami boshqa foydalanuvchiga biriktirilgan.',
   'error.FORBIDDEN': 'Sizda bu amal uchun ruxsat yo‘q.',

@@ -227,8 +227,9 @@ export const basePermissions: Record<string, readonly Permission[]> = {
     'reports.review',
   ],
   // PTO injeneri (D44, egasi 2026-11-24): smetani import qiladi va tahrirlaydi, narxni va F-2/F-3 dalolatnomani
-  // ko'radi, ombor qoldig'ini ko'radi, hisobot yuboradi va tasdiqlaydi. Obyekt yaratmaydi, vazifalarni boshqarmaydi,
-  // moliya sahifalari va ombor amallari yo'q. Smeta arxivi mijoz adminida (D24).
+  // ko'radi, ombor qoldig'ini ko'radi. Obyekt yaratmaydi, vazifalarni boshqarmaydi, moliya sahifalari va ombor amallari
+  // yo'q. Smeta arxivi mijoz adminida (D24). Egasi (2026-11-29): obyekt vazifalarini va faqat qabul qilingan
+  // hisobotlarni ko'radi; hisobot yubormaydi va tasdiqlamaydi.
   pto_engineer: [
     ...common,
     'estimates.read',
@@ -236,8 +237,6 @@ export const basePermissions: Record<string, readonly Permission[]> = {
     'estimates.edit',
     'prices.read',
     'stock.read',
-    'reports.submit',
-    'reports.review',
   ],
   super_admin: [],
   platform_owner: [],
@@ -378,6 +377,20 @@ export async function projectScope(db: Db, actor: Row, id: string) {
     );
   return project;
 }
+/**
+ * Xodimlar doirasi (egasi, 2026-12-15): admin hammani ko'radi; boshqa rol (bosh muhandis) faqat o'zini va
+ * o'zi biriktirilgan faol obyektlardagi xodimlarni. `sql(p)` — `users u` uchun shart, `p` o'rniga `userId` beriladi.
+ */
+export function employeeScope(actor: Row) {
+  return {
+    userId: actor.role === 'tenant_admin' ? null : (actor.id as string),
+    sql: (p: string) =>
+      `(${p}::uuid IS NULL OR u.id=${p}::uuid OR EXISTS(SELECT 1 FROM project_assignments a1
+         JOIN project_assignments a2 ON a2.tenant_id=a1.tenant_id AND a2.project_id=a1.project_id AND a2.user_id=${p}::uuid
+         JOIN projects sp ON sp.tenant_id=a1.tenant_id AND sp.id=a1.project_id AND sp.archived_at IS NULL
+         WHERE a1.tenant_id=u.tenant_id AND a1.user_id=u.id))`,
+  };
+}
 export async function accountScope(db: Db, actor: Row, id: string, custodySelf = true) {
   const account = await one(db, 'SELECT * FROM stock_accounts WHERE tenant_id=$1 AND id=$2', [
     actor.tenant_id,
@@ -396,10 +409,94 @@ export async function accountScope(db: Db, actor: Row, id: string, custodySelf =
       404,
     );
   }
-  // Prorab omborlarni ko'radi, shaxsiy hisoblardan faqat o'zinikini
+  // Prorab ombor qoldig'ini ko'rmaydi, faqat o'z qo'lidagi hisobni (egasi, 2026-11-29); qaytarishda ombor
+  // faqat manzil sifatida (custodySelf=false) tanlanadi.
   if (custodySelf && actor.role === 'foreman')
-    invariant(!account.custodian_id || account.custodian_id === actor.id, 'NOT_FOUND', 404);
+    invariant(account.custodian_id === actor.id, 'NOT_FOUND', 404);
   return account;
+}
+/**
+ * Egasi (2026-11-29): bitta obyektda bosh muhandis, prorab, PTO injeneri, finansist va ombor mudiridan bittadan
+ * (faol) xodim. Ikkinchisi biriktirilmaydi — avval eskisini obyektdan olib tashlash kerak.
+ */
+export const singleProjectRoles: readonly string[] = [
+  'manager',
+  'foreman',
+  'pto_engineer',
+  'financier',
+  'warehouse_manager',
+];
+export async function assertProjectRoleFree(
+  db: Db,
+  tenant: string,
+  project: string,
+  userId: string,
+  role: string,
+) {
+  if (!singleProjectRoles.includes(role)) return;
+  invariant(
+    !(
+      await db.query(
+        `SELECT 1 FROM project_assignments a JOIN users u ON u.tenant_id=a.tenant_id AND u.id=a.user_id
+         WHERE a.tenant_id=$1 AND a.project_id=$2 AND a.user_id<>$3 AND u.role=$4 AND u.active`,
+        [tenant, project, userId, role],
+      )
+    ).rowCount,
+    'PROJECT_ROLE_TAKEN',
+    409,
+  );
+}
+/**
+ * Hisobot oluvchilari (egasi, 2026-11-29): prorab hisobotini obyektga biriktirilgan bosh muhandisga, boshqa muallif
+ * (bosh muhandis, admin) — mijoz adminiga yuboradi. Birinchisi — standart oluvchi.
+ */
+export async function reportRecipients(db: Db, actor: Row, projectId: string) {
+  return (
+    await db.query(
+      `SELECT u.id,u.display_name,u.role FROM users u
+       WHERE u.tenant_id=$1 AND u.active AND u.id<>$3
+         AND CASE WHEN $4 THEN u.role='manager' AND EXISTS(SELECT 1 FROM project_assignments a WHERE a.tenant_id=u.tenant_id AND a.project_id=$2 AND a.user_id=u.id)
+                  ELSE u.role='tenant_admin' END
+       ORDER BY u.display_name,u.id`,
+      [actor.tenant_id, projectId, actor.id, actor.role === 'foreman'],
+    )
+  ).rows as { id: string; display_name: string; role: string }[];
+}
+/** Yangi hisobot oluvchisi: tanlangani ro'yxatda bo'lishi kerak; tanlanmasa — birinchisi. */
+export async function reportRecipient(db: Db, actor: Row, projectId: string, chosen?: string) {
+  const list = await reportRecipients(db, actor, projectId);
+  invariant(list.length, 'REPORT_RECIPIENT_MISSING');
+  if (!chosen) return list[0]!.id;
+  invariant(
+    list.some((u) => u.id === chosen),
+    'REPORT_RECIPIENT_INVALID',
+    400,
+  );
+  return chosen;
+}
+/**
+ * Hisobot ko'rinishi (egasi, 2026-11-29): muallif, oluvchi va mijoz admini; oluvchisiz eski hisobotni `reports.review`
+ * egasi; PTO injeneri faqat qabul qilingan hisobotlarni ko'radi. SQL parametrlar: me, admin, reviewer, pto.
+ */
+export async function reportAccess(db: Db, actor: Row) {
+  return {
+    me: actor.id as string,
+    admin: actor.role === 'tenant_admin',
+    reviewer: await allowed(db, actor, 'reports.review'),
+    pto: actor.role === 'pto_engineer',
+  };
+}
+export const reportVisibleSql = (me: string, admin: string, reviewer: string, pto: string) =>
+  `(r.author_id=${me} OR r.recipient_id=${me} OR ${admin} OR (r.recipient_id IS NULL AND ${reviewer}) OR (${pto} AND r.status='accepted'))`;
+export async function canSeeReport(db: Db, actor: Row, report: Row) {
+  const a = await reportAccess(db, actor);
+  return (
+    report.author_id === a.me ||
+    report.recipient_id === a.me ||
+    a.admin ||
+    (!report.recipient_id && a.reviewer) ||
+    (a.pto && report.status === 'accepted')
+  );
 }
 export async function assignedUser(db: Db, tenant: string, project: string, id: string) {
   const user = await one(db, 'SELECT id,role FROM users WHERE tenant_id=$1 AND id=$2 AND active', [

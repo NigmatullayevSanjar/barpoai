@@ -177,25 +177,34 @@ try {
   await adminPage.locator('input[name=repeat]').fill(password);
   await adminPage.getByRole('button', { name: 'Hisob yaratish va boshlash' }).click();
   await adminPage.getByText('UI sinov qurilish').first().waitFor();
-  await adminPage.getByRole('link', { name: 'Rollar va ruxsatlar' }).waitFor();
+  await adminPage.locator('.sidebar').getByRole('link', { name: 'Sozlamalar' }).waitFor();
   checks.push(
     'Invite registration creates tenant admin, starts trial and opens the company workspace',
   );
 
-  // 3. Ruxsatlar: menejerdan Obyektlar ko'rishni olib tashlash
-  await adminPage.getByRole('link', { name: 'Rollar va ruxsatlar' }).click();
-  await adminPage.getByRole('heading', { name: 'Rollar va sahifa ruxsatlari' }).waitFor();
-  await adminPage.getByLabel('Rol', { exact: true }).selectOption('manager');
-  const projectRead = adminPage.getByRole('checkbox', {
-    name: 'Menejer: Obyektlar — Ko‘rish',
-    exact: true,
-  });
-  await projectRead.waitFor();
-  assert.equal(await projectRead.isChecked(), true);
-  await projectRead.uncheck();
-  await adminPage.getByRole('button', { name: 'O‘zgarishlarni saqlash' }).click();
-  await adminPage.locator('button[disabled]', { hasText: 'O‘zgarishlarni saqlash' }).waitFor();
-  checks.push('Admin saves per-role page CRUD matrix');
+  // 3. Ruxsatlar: «Rollar va ruxsatlar» sahifasi mijoz adminidan olib tashlangan (egasi, 2026-11-29); rol matritsasi
+  // faqat API orqali qoladi — menejerdan Obyektlar ko'rishni API bilan olib tashlaymiz.
+  assert.equal(await adminPage.getByRole('link', { name: 'Rollar va ruxsatlar' }).count(), 0);
+  const setManagerProjectsRead = async (read: boolean) => {
+    const matrix = await (await adminPage.request.get(webURL + '/v1/company/role-permissions')).json();
+    const current = matrix.roles.manager.projects;
+    const saved = await adminPage.request.post(webURL + '/v1/company/role-permissions', {
+      data: {
+        version: matrix.version,
+        role: 'manager',
+        rules: [
+          read
+            ? { page: 'projects', ...current, read: true }
+            : { page: 'projects', create: false, read: false, update: false, delete: false },
+        ],
+      },
+      headers: { 'Idempotency-Key': randomUUID(), Origin: webURL },
+    });
+    assert.equal(saved.status(), 200, await saved.text());
+    return current;
+  };
+  assert.equal((await setManagerProjectsRead(false)).read, true);
+  checks.push('Roles and permissions page is gone from the admin menu; the role matrix is still saved through the API');
 
   // 4. Xodim yaratish (API, admin cookie bilan) va birinchi kirish
   const created = await adminPage.request.post(webURL + '/v1/employees', {
@@ -221,9 +230,7 @@ try {
   );
 
   // 5. Jonli ruxsat yangilanishi
-  await projectRead.check();
-  await adminPage.getByRole('button', { name: 'O‘zgarishlarni saqlash' }).click();
-  await adminPage.locator('button[disabled]', { hasText: 'O‘zgarishlarni saqlash' }).waitFor();
+  await setManagerProjectsRead(true);
   for (
     let i = 0;
     i < 10 &&
@@ -274,7 +281,9 @@ try {
     .getByRole('dialog')
     .getByLabel(/Zona nomi/)
     .fill('A blok');
-  await adminPage.getByRole('dialog').getByLabel('Zona turi').selectOption('block');
+  // Zona ierarxiyasi (2026-12-15): ildizda tur faqat «Blok», tanlab bo'lmaydi
+  assert.equal(await adminPage.getByRole('dialog').getByLabel('Zona turi').inputValue(), 'block');
+  assert.ok(await adminPage.getByRole('dialog').getByLabel('Zona turi').isDisabled());
   await adminPage.getByRole('dialog').getByLabel('Qavatlar soni').fill('9');
   await adminPage
     .getByRole('dialog')
@@ -479,10 +488,8 @@ try {
   const mainWarehouse = projectDetail.warehouses.find((w: { name: string }) => w.name === 'Asosiy ombor');
   assert(mainWarehouse, 'main warehouse exists');
   const stockStaff: Record<string, Awaited<ReturnType<typeof newPage>>> = {};
-  for (const [loginName, role, suffix] of [
-    ['ui.warehouse', 'warehouse_manager', '4'],
-    ['ui.foreman', 'foreman', '5'],
-  ] as const) {
+  // Bitta obyektda bitta prorab (egasi, 2026-11-29): obyekt prorabi — ui.prorab (brigadierPage)
+  for (const [loginName, role, suffix] of [['ui.warehouse', 'warehouse_manager', '4']] as const) {
     const made = await adminPage.request.post(webURL + '/v1/employees', {
       data: { login: loginName, display_name: `Sinov ${role}`, password, role },
       headers: { 'Idempotency-Key': randomUUID(), Origin: webURL },
@@ -511,7 +518,6 @@ try {
     stockStaff[role] = page;
   }
   const warehousePage = stockStaff.warehouse_manager!;
-  const foremanPage = stockStaff.foreman!;
   const stockUrl = webURL + '/app/stock?project=' + projectUrl.split('/').pop();
   await adminPage.goto(stockUrl);
   await adminPage.getByRole('tab', { name: /Qoldiqlar|Harakatlar/ }).first().waitFor();
@@ -673,15 +679,15 @@ try {
   assert.equal(stockState.expense, (Number(receiptRow.unit_cost) * 150).toFixed(2));
   assert.equal(stockState.warehouse_qty, '800.000000');
   assert.equal(stockState.custody_available, '50.000000');
-  // Hech kim tasdiqlamaydi: boshqa prorabda ham «Tasdiqlash» tugmasi yo'q; talabnomalar yorlig'i yo'q
-  await foremanPage.goto(stockUrl + '&tab=movements');
-  await foremanPage.getByRole('tab', { name: /Harakatlar/ }).waitFor();
-  await foremanPage.waitForLoadState('networkidle');
-  assert.equal(await foremanPage.getByRole('button', { name: 'Tasdiqlash', exact: true }).count(), 0);
+  // Hech kim tasdiqlamaydi: prorabda ham «Tasdiqlash» tugmasi yo'q; talabnomalar yorlig'i yo'q
+  await brigadierPage.goto(stockUrl + '&tab=movements');
+  await brigadierPage.getByRole('tab', { name: /Harakatlar/ }).waitFor();
+  await brigadierPage.waitForLoadState('networkidle');
+  assert.equal(await brigadierPage.getByRole('button', { name: 'Tasdiqlash', exact: true }).count(), 0);
   checks.push(
     'Consumption posts at once (expense 150 x provisional cost, warehouse 800 with 100 still reserved, foreman 50) with no review button',
   );
-  assert.equal(await foremanPage.getByRole('tab', { name: /So‘rovlar/ }).count(), 0);
+  assert.equal(await brigadierPage.getByRole('tab', { name: /So‘rovlar/ }).count(), 0);
   assert.equal(await warehousePage.locator('.sidebar').getByRole('link', { name: /Talabnoma/ }).count(), 0);
   checks.push('Material requests are gone: no requests tab on the stock page and no requests item in the warehouse menu');
   // S5: «Buyurtmachi materiallari» yorlig'i — davr boshqaruvi, bo'sh holat yoki jadval, Excel yuklab olish
@@ -982,8 +988,18 @@ try {
     headers: { 'Idempotency-Key': randomUUID(), Origin: webURL },
   });
   assert.equal(floorRes.status(), 200, await floorRes.text());
+  // Prorab hisoboti obyekt bosh muhandisiga boradi va faqat u tasdiqlaydi (egasi, 2026-11-29)
+  const uiManagerId = (await owner.query("SELECT id FROM users WHERE login='ui.manager'")).rows[0].id;
+  const managerAssigned = await adminPage.request.post(webURL + '/v1/employees/' + uiManagerId + '/assignments', {
+    data: { project_id: projectUrl.split('/').pop() },
+    headers: { 'Idempotency-Key': randomUUID(), Origin: webURL },
+  });
+  assert.equal(managerAssigned.status(), 200, await managerAssigned.text());
   await brigadierPage.goto(webURL + '/app/reports?project=' + projectUrl.split('/').pop());
   await brigadierPage.getByRole('button', { name: 'Hisobot yaratish' }).first().click();
+  const recipientSelect = brigadierPage.getByRole('dialog').getByLabel('Kimga', { exact: true });
+  await recipientSelect.locator('option', { hasText: 'Sinov menejeri' }).waitFor({ state: 'attached' });
+  assert.equal(await recipientSelect.inputValue(), uiManagerId);
   await brigadierPage
     .getByRole('dialog')
     .getByLabel('Bajarilgan ishlar')
@@ -1015,17 +1031,21 @@ try {
     .setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png });
   await brigadierPage.getByRole('status').filter({ hasText: 'Foto yuklandi' }).first().waitFor();
   await brigadierPage.getByRole('dialog').getByRole('button', { name: 'foto.png' }).waitFor();
-  checks.push('The foreman submits a daily report with work progress and uploads a photo; the admin reviews it');
+  checks.push('The foreman submits a daily report to the project chief engineer with work progress and a photo; only the chief engineer reviews it, the admin corrects progress');
   await adminPage.goto(webURL + '/app/reports?project=' + projectUrl.split('/').pop());
   await adminPage.getByText('Beton quyish ishlari bajarildi').first().click();
-  await adminPage
-    .getByRole('dialog')
-    .getByLabel(/Izoh \(sabab\)/)
-    .fill('Hajm tasdiqlandi');
-  await adminPage
+  await adminPage.getByRole('dialog').getByText('Sinov menejeri').first().waitFor();
+  assert.equal(await adminPage.getByRole('dialog').getByRole('button', { name: 'Qabul qilish', exact: true }).count(), 0);
+  await adminPage.getByRole('dialog').getByRole('button', { name: 'close' }).click();
+  await managerPage.goto(webURL + '/app/reports?project=' + projectUrl.split('/').pop());
+  await managerPage.getByText('Beton quyish ishlari bajarildi').first().click();
+  await managerPage
     .getByRole('dialog')
     .getByRole('button', { name: 'Qabul qilish', exact: true })
     .click();
+  await managerPage.getByRole('dialog').getByText('Qabul qilingan').first().waitFor();
+  await adminPage.reload();
+  await adminPage.getByText('Beton quyish ishlari bajarildi').first().click();
   await adminPage
     .getByRole('dialog')
     .getByRole('button', { name: 'Progressni tuzatish' })
@@ -1507,8 +1527,8 @@ try {
   assert.equal(projectB.status(), 200, await projectB.text());
   const projectBId = (await projectB.json()).id as string;
   const managerAssignments = await owner.query(
-    'SELECT count(*)::int n FROM project_assignments a JOIN users u ON u.id=a.user_id WHERE u.login=$1',
-    ['ui.manager'],
+    'SELECT count(*)::int n FROM project_assignments a JOIN users u ON u.id=a.user_id WHERE u.login=$1 AND a.project_id=$2',
+    ['ui.manager', projectBId],
   );
   assert.equal(managerAssignments.rows[0].n, 0);
   const foreignTenant = (

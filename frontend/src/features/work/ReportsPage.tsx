@@ -235,7 +235,16 @@ function ReportModal({
   const { me } = useAuth();
   const zones = useZones(projectId);
   const { lines, loaded } = useWorkLines(projectId, true);
+  // Kimga yuboriladi (egasi, 2026-11-29): prorab — obyekt bosh muhandisi, bosh muhandis — mijoz admini
+  const recipients = useQuery({
+    queryKey: ['report-recipients', projectId],
+    queryFn: () =>
+      api<ListResponse<{ id: string; display_name: string; role: string }>>(
+        `/v1/reports/recipients?project_id=${projectId}`,
+      ),
+  });
   const [form, setForm] = useState({
+    recipient_id: '',
     kind: 'daily',
     report_date: todayIso(),
     zone_id: '',
@@ -267,6 +276,7 @@ function ReportModal({
           kind: form.kind,
           report_date: form.report_date,
           content: form.content.trim(),
+          ...(recipient ? { recipient_id: recipient } : {}),
           ...(form.zone_id ? { zone_id: form.zone_id } : {}),
           ...(form.estimate_line_id && form.progress_quantity
             ? {
@@ -281,6 +291,7 @@ function ReportModal({
     'reports.created',
   );
   const progressPair = Boolean(form.estimate_line_id) === Boolean(form.progress_quantity);
+  const recipient = form.recipient_id || recipients.data?.items[0]?.id || '';
   const weekly = form.kind === 'weekly';
   return (
     <Modal
@@ -296,7 +307,7 @@ function ReportModal({
           <Button
             onClick={() => save.mutate(undefined)}
             loading={save.isPending}
-            disabled={form.content.trim().length < 5 || !progressPair}
+            disabled={form.content.trim().length < 5 || !progressPair || !recipient}
           >
             {t('common.save')}
           </Button>
@@ -319,6 +330,19 @@ function ReportModal({
             />
             <Input label={t('reports.object')} value={projectName} readOnly />
             <Input label={t('reports.responsible')} value={me?.display_name ?? ''} readOnly />
+            <Select
+              wrapClassName="span-2"
+              label={t('reports.recipient')}
+              value={recipient}
+              onChange={(e) => set('recipient_id', e.target.value)}
+              error={recipients.isFetched && !recipient ? t('reports.no_recipient') : undefined}
+            >
+              {(recipients.data?.items ?? []).map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.display_name} · {t(`role.${u.role}`)}
+                </option>
+              ))}
+            </Select>
             <Select
               wrapClassName="span-2"
               label={t('stock.zone')}
@@ -462,7 +486,9 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       </Modal>
     );
   const isAuthor = d.author_id === me?.id;
-  const canReview = can('reports', 'update') && !isAuthor;
+  // Hisobotni faqat oluvchi tasdiqlaydi (egasi, 2026-11-29); oluvchisiz eski hisobot — huquqi borlar
+  const canReview =
+    can('reports', 'update') && !isAuthor && (!d.recipient_id || d.recipient_id === me?.id);
   const effective = d.progress ? Number(d.progress.quantity) + Number(d.progress.corrected_delta) : null;
   // Tekshiruvchi izohi: oxirgi qabul/qaytarish yozuvidagi sabab (tarixdan).
   const reviewNote = [...d.history]
@@ -504,6 +530,12 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <dt>{t('reports.responsible')}</dt>
               <dd>{d.author_name}</dd>
             </div>
+            {d.recipient_name && (
+              <div>
+                <dt>{t('reports.recipient')}</dt>
+                <dd>{d.recipient_name}</dd>
+              </div>
+            )}
           </dl>
         </div>
         <section className="card">
@@ -601,7 +633,7 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <section className="card card-pad stack">
             <Textarea
               label={t('reports.review_reason')}
-              hint={t('common.reason_hint')}
+              hint={t('common.reason_optional')}
               rows={2}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -610,7 +642,6 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <Button
                 onClick={() => review.mutate('accepted')}
                 loading={review.isPending}
-                disabled={reason.trim().length < 5}
               >
                 {t('reports.accept')}
               </Button>
@@ -618,7 +649,6 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 variant="danger"
                 onClick={() => review.mutate('returned')}
                 loading={review.isPending}
-                disabled={reason.trim().length < 5}
               >
                 {t('reports.return')}
               </Button>
@@ -697,7 +727,7 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             <p>{t('reports.archive_confirm')}</p>
             <Textarea
               label={t('common.reason')}
-              hint={t('common.reason_hint')}
+              hint={t('common.reason_optional')}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
@@ -717,7 +747,7 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             <Button
               onClick={() => correct.mutate(undefined)}
               loading={correct.isPending}
-              disabled={!delta || deltaReason.trim().length < 5}
+              disabled={!delta}
             >
               {t('common.save')}
             </Button>
@@ -733,7 +763,7 @@ function ReportDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           />
           <Textarea
             label={t('common.reason')}
-            hint={t('common.reason_hint')}
+            hint={t('common.reason_optional')}
             value={deltaReason}
             onChange={(e) => setDeltaReason(e.target.value)}
           />

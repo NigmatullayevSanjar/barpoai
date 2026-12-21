@@ -13,6 +13,7 @@ import {
   text,
   version,
   reason,
+  optionalReason,
   queryBool,
 } from './schemas.js';
 import { projectScope, allowed, pageAllowed } from './permissions.js';
@@ -482,7 +483,7 @@ export function financeExtraRoutes(add: (r: Endpoint) => void) {
       document_id: uuid.optional(),
       amount: positiveAmount,
       due_date: date.optional(),
-      purpose: reason,
+      purpose: optionalReason,
     }),
     idempotent: true,
     handler: async ({ db, actor, body }) => {
@@ -661,6 +662,30 @@ export function financeExtraRoutes(add: (r: Endpoint) => void) {
     },
   });
   // ---------------------------------------------------------------- Ish haqi
+  add({
+    method: 'GET',
+    path: '/v1/finance/payroll/employees',
+    summary:
+      'Ish haqi yozuvi uchun tanlanadigan faol xodimlar (ism, rol, lavozim): faqat shu obyektga biriktirilganlar; buxgalterda `employees.read` yo‘q, shu sabab alohida',
+    permission: 'finance.read',
+    page: 'payroll',
+    query: z.object({ project_id: uuid }),
+    handler: async ({ db, actor, query }) => {
+      await projectScope(db, actor, query.project_id);
+      return {
+        items: (
+          await db.query(
+            // Egasi (2026-12-15): davr ochilgan obyektdagi xodimlargina chiqadi.
+            `SELECT u.id,u.display_name,u.role,u.position FROM users u
+              WHERE u.tenant_id=$1 AND u.active
+                AND EXISTS(SELECT 1 FROM project_assignments a WHERE a.tenant_id=u.tenant_id AND a.project_id=$2 AND a.user_id=u.id)
+              ORDER BY u.display_name,u.id`,
+            [actor.tenant_id, query.project_id],
+          )
+        ).rows,
+      };
+    },
+  });
   add({
     method: 'GET',
     path: '/v1/finance/payroll',

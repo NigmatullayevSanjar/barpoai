@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { api, apiAll } from '@/lib/api';
+import { api, type ListResponse } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import { formatMoney, monthStart } from '@/lib/format';
+import { formatMoney, monthStart, trimZeros } from '@/lib/format';
 import { displayCurrency } from '@/lib/currency-store';
 import {
   Badge,
@@ -20,7 +20,6 @@ import {
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { ProjectSelect, useProjectSelection } from '@/features/common/ProjectSelect';
 import { normalizeNumber } from '@/features/estimates/model';
-import type { Employee } from '@/features/projects/types';
 import {
   monthLabel,
   num,
@@ -262,6 +261,7 @@ export function PayrollPage() {
       </Modal>
       {entryModal && period && (
         <PayrollEntryModal
+          projectId={sel.projectId}
           periodId={period.id}
           entry={entryModal === 'new' ? null : entryModal}
           onClose={() => setEntryModal(null)}
@@ -280,24 +280,30 @@ export function PayrollPage() {
   );
 }
 function PayrollEntryModal({
+  projectId,
   periodId,
   entry,
   onClose,
 }: {
+  projectId: string;
   periodId: string;
   entry: PayrollEntry | null;
   onClose: () => void;
 }) {
   const { t } = useT();
+  // Buxgalterda xodimlar sahifasi huquqi yo'q: ro'yxat ish haqi endpointidan (faqat faol xodimlar)
   const employees = useQuery({
-    queryKey: ['employees'],
-    queryFn: () => apiAll<Employee>('/v1/employees'),
+    queryKey: ['payroll-employees', projectId],
+    queryFn: () =>
+      api<ListResponse<{ id: string; display_name: string; role: string; position: string | null }>>(
+        `/v1/finance/payroll/employees?project_id=${projectId}`,
+      ),
   });
   const [employee, setEmployee] = useState(entry?.employee_id ?? '');
   const [position, setPosition] = useState(entry?.position ?? '');
-  const [base, setBase] = useState(entry?.base_salary ?? '');
-  const [bonus, setBonus] = useState(entry?.bonus ?? '0');
-  const [deduction, setDeduction] = useState(entry?.deduction ?? '0');
+  const [base, setBase] = useState(trimZeros(entry?.base_salary ?? ''));
+  const [bonus, setBonus] = useState(trimZeros(entry?.bonus ?? '0'));
+  const [deduction, setDeduction] = useState(trimZeros(entry?.deduction ?? '0'));
   const [note, setNote] = useState(entry?.note ?? '');
   const save = useFinanceMutation(
     () =>
@@ -347,13 +353,17 @@ function PayrollEntryModal({
           }}
         >
           <option value="">—</option>
-          {(employees.data?.items ?? [])
-            .filter((e) => e.active)
-            .map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.display_name} · {t(`role.${e.role}`)}
-              </option>
-            ))}
+          {/* Ro'yxat faqat obyektga biriktirilganlar: tahrirlanayotgan yozuv xodimi undan chiqqan bo'lsa ham ko'rinadi */}
+          {entry && !employees.data?.items.some((e) => e.id === entry.employee_id) && (
+            <option value={entry.employee_id}>
+              {entry.employee_name} · {t(`role.${entry.employee_role}`)}
+            </option>
+          )}
+          {(employees.data?.items ?? []).map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.display_name} · {t(`role.${e.role}`)}
+            </option>
+          ))}
         </Select>
         <Input
           label={t('employees.position')}

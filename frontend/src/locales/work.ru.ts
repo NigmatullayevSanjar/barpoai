@@ -1,4 +1,6 @@
 export const workRu: Record<string, string> = {
+  'reports.recipient': 'Кому',
+  'reports.no_recipient': 'К объекту не назначен главный инженер: отчёт некому отправить',
   'tasks.title': 'Задачи и планы работ',
   'tasks.sub': 'Ежедневные задачи строительного процесса и распределение контроля',
   'tasks.search': 'Поиск задач…',
@@ -41,7 +43,6 @@ export const workRu: Record<string, string> = {
   'tasks.submit': 'Отправить на проверку',
   'tasks.accept': 'Принять',
   'tasks.return': 'Вернуть',
-  'tasks.return_reason': 'Причина возврата',
   'tasks.archive': 'Архивировать',
   'tasks.archive_confirm':
     'Задача будет архивирована (отменена). Задачу на проверке или принятую архивировать нельзя.',
@@ -133,7 +134,6 @@ export const workRu: Record<string, string> = {
     'В этой зоне нет строк работ сметы; выберите другую зону или отправьте без объёма.',
   'error.PROGRESS_LINE_REQUIRED': 'Объём прогресса и строка сметы указываются вместе.',
   'error.MATERIAL_IS_NOT_WORK_PROGRESS': 'Строка материала не является прогрессом работ.',
-  'error.RETURN_REASON_REQUIRED': 'Нужна причина возврата.',
   'error.TASK_LOCKED': 'Задачу на проверке или принятую изменить нельзя.',
   'error.REPORT_LOCKED': 'Архивировать можно только возвращённый отчёт.',
   'error.REPORT_FILE_LOCKED': 'Файлы принятого отчёта не меняются.',

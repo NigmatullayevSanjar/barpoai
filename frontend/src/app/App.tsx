@@ -23,11 +23,6 @@ const ProfilePage = lazy(() =>
     default: m.ProfilePage,
   })),
 );
-const RolePermissionsPage = lazy(() =>
-  import('@/features/permissions/RolePermissionsPage').then((m) => ({
-    default: m.RolePermissionsPage,
-  })),
-);
 const TenantBillingPage = lazy(() =>
   import('@/features/billing/TenantBillingPage').then((m) => ({
     default: m.TenantBillingPage,
@@ -136,7 +131,8 @@ const queryClient = new QueryClient({
 });
 
 /** Sahifa kaliti → kompaniya sahifasi; ruxsat RequirePage orqali tekshiriladi. */
-const tenantPages: Record<Page, React.ReactNode> = {
+// «Rollar va ruxsatlar» sahifasi mijoz adminidan olib tashlangan (egasi, 2026-11-29): `permissions` uchun marshrut yo'q.
+const tenantPages: Partial<Record<Page, React.ReactNode>> = {
   dashboard: <TenantDashboard />,
   projects: <ProjectsPage />,
   employees: <EmployeesPage />,
@@ -164,7 +160,6 @@ const tenantPages: Record<Page, React.ReactNode> = {
   pricing: <Fin.Pricing />,
   forecast: <Fin.Forecast />,
   financial_reports: <Fin.Reports />,
-  permissions: <RolePermissionsPage />,
   billing: <TenantBillingPage />,
 };
 function HomeRedirect() {
@@ -203,7 +198,7 @@ export function App() {
                     </Route>
                     <Route element={<RequireAuth platform={false} />}>
                       <Route element={<AppShell />}>
-                        {pages.map((page) => (
+                        {pages.filter((page) => tenantPages[page]).map((page) => (
                           <Route key={page} element={<RequirePage page={page} />}>
                             <Route path={pageRoutes[page]} element={tenantPages[page]} />
                           </Route>

@@ -32,35 +32,6 @@ const generatePassword = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
 };
-const permissionList = [
-  'projects.read',
-  'projects.write',
-  'employees.read',
-  'estimates.read',
-  'estimates.import',
-  'estimates.edit',
-  'prices.read',
-  'stock.read',
-  'stock.receive',
-  'stock.send',
-  'stock.accept',
-  'stock.consume',
-  'stock.review',
-  'stock.reverse',
-  'finance.read',
-  'finance.allocate',
-  'finance.post',
-  'finance.reverse',
-  'tasks.read',
-  'tasks.manage',
-  'reports.read',
-  'reports.submit',
-  'reports.review',
-  'files.read',
-  'files.write',
-  'integrations.read',
-  'audit.read',
-];
 
 export function EmployeesPage() {
   const { t, lang } = useT();
@@ -533,12 +504,6 @@ function EmployeeDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     },
     onError,
   });
-  const override = useMutation({
-    mutationFn: (body: { permission: string; effect: 'grant' | 'deny' | 'inherit' }) =>
-      api(`/v1/employees/${id}/permissions`, { method: 'POST', body }),
-    onSuccess: refresh,
-    onError,
-  });
   const assignedIds = new Set(d?.projects.map((p) => p.id));
   return (
     <Modal
@@ -722,52 +687,6 @@ function EmployeeDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </section>
           )}
 
-          {!isAdmin && me?.role === 'tenant_admin' && (
-            <section className="card">
-              <div className="card-header">
-                <h3>{t('employees.overrides')}</h3>
-              </div>
-              <div className="card-pad stack">
-                <p className="muted text-sm">{t('employees.overrides_hint')}</p>
-                <div className="table-wrap">
-                  <table className="table table-dense">
-                    <tbody>
-                      {permissionList.map((p) => {
-                        const current = d.overrides.find((o) => o.permission === p)?.effect ?? 'inherit';
-                        const effective = d.effective_permissions.includes(p);
-                        return (
-                          <tr key={p}>
-                            <td className="mono">{p}</td>
-                            <td>
-                              <Badge tone={effective ? 'success' : 'neutral'}>
-                                {effective ? t('common.yes') : t('common.no')}
-                              </Badge>
-                            </td>
-                            <td style={{ width: 150 }}>
-                              <Select
-                                size="sm"
-                                value={current}
-                                onChange={(e) =>
-                                  override.mutate({
-                                    permission: p,
-                                    effect: e.target.value as 'grant' | 'deny' | 'inherit',
-                                  })
-                                }
-                              >
-                                <option value="inherit">{t('employees.override.inherit')}</option>
-                                <option value="grant">{t('employees.override.grant')}</option>
-                                <option value="deny">{t('employees.override.deny')}</option>
-                              </Select>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
-          )}
 
         </div>
       )}

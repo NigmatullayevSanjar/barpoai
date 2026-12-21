@@ -32,7 +32,10 @@ export async function stockOverview(db: Db, actor: Row, projectId: string) {
   ).rows;
   // D42: smeta rejasi ko'rinadigan asosiy omborda (bo'lmasa birinchi ko'rinadigan omborda) ko'rsatiladi
   const warehouses = accounts.filter((a) => a.kind === 'warehouse');
-  const planAccount = (await stockEstimatesVisible(db, actor))
+  // Prorab (egasi, 2026-11-29): omborlar faqat qaytarish manzili sifatida ro'yxatda; qoldiq va reja faqat o'z hisobida.
+  const foreman = actor.role === 'foreman';
+  const balanceAccounts = foreman ? accounts.filter((a) => a.custodian_id === actor.id) : accounts;
+  const planAccount = !foreman && (await stockEstimatesVisible(db, actor))
     ? ((warehouses.find((a) => a.name === MAIN_WAREHOUSE_NAME) ?? warehouses[0])?.id ?? null)
     : null;
   /**
@@ -42,7 +45,7 @@ export async function stockOverview(db: Db, actor: Row, projectId: string) {
    * `received_quantity` — shu hisobga kirim; `over_plan` — obyekt bo'yicha kirim rejadan oshgan. Reja smeta bilan
    * o'zgaradi, kirim va qoldiq (fakt) o'zgarmaydi.
    */
-  const balances = accounts.length
+  const balances = balanceAccounts.length
     ? (
         await db.query(
           `WITH plan AS (
@@ -73,7 +76,7 @@ export async function stockOverview(db: Db, actor: Row, projectId: string) {
              LEFT JOIN received r ON r.account_id=x.account_id AND r.material_id=x.material_id
            WHERE x.quantity>0 OR x.reserved>0 OR x.minimum_quantity>0 OR p.material_id IS NOT NULL OR r.quantity>0
            ORDER BY m.name`,
-          [actor.tenant_id, accounts.map((a) => a.id), projectId, planAccount],
+          [actor.tenant_id, balanceAccounts.map((a) => a.id), projectId, planAccount],
         )
       ).rows
     : [];
@@ -225,7 +228,7 @@ export function stockExtraRoutes(add: (r: Endpoint) => void) {
                AND ($11::text IS NULL OR m.name ILIKE $11 ESCAPE '\\')
                AND ($12::boolean IS NOT TRUE OR NOT EXISTS(SELECT 1 FROM finance_documents f WHERE f.tenant_id=c.tenant_id AND f.matched_receipt_id=c.id))
                AND ($13::text IS NULL OR ($13='in' AND c.kind IN ('opening','receipt','return')) OR ($13='out' AND c.kind IN ('transfer','consumption')))
-               AND ($3<>'foreman' OR (af.custodian_id IS NULL AND at.custodian_id IS NULL) OR af.custodian_id=$4 OR at.custodian_id=$4)
+               AND ($3<>'foreman' OR af.custodian_id=$4 OR at.custodian_id=$4)
                AND ($3<>'warehouse_manager' OR EXISTS(SELECT 1 FROM warehouse_assignments w WHERE w.tenant_id=c.tenant_id AND w.user_id=$4 AND (w.warehouse_id=af.warehouse_id OR w.warehouse_id=at.warehouse_id)) OR (af.warehouse_id IS NULL AND at.warehouse_id IS NULL))
              ORDER BY c.created_at DESC,c.id LIMIT $9 OFFSET $10`,
             [

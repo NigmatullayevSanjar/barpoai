@@ -152,7 +152,7 @@ try {
   );
   passed.push('Platform tenant list filters by q and access state on the server');
   const project = await call('POST', '/v1/projects', { name: 'Obyekt A' }, adminToken);
-  const employee = async (role: string, login = role) => {
+  const employee = async (role: string, login = role, assign = true) => {
     const user = await call(
       'POST',
       '/v1/employees',
@@ -168,22 +168,44 @@ try {
       first.access_token,
     );
     const logged = await call('POST', '/v1/auth/login', { login, password: pass + '2' });
-    await call(
-      'POST',
-      `/v1/employees/${user.id}/assignments`,
-      { project_id: project.id },
-      adminToken,
-    );
+    if (assign)
+      await call(
+        'POST',
+        `/v1/employees/${user.id}/assignments`,
+        { project_id: project.id },
+        adminToken,
+      );
     return { ...user, token: logged.access_token };
   };
-  // Brigadir roli yo'q (2026-11-23): ikkinchi prorab materialni qabul qiladi, sarf qiladi va hisobot yozadi
+  // Brigadir roli yo'q (2026-11-23): obyekt prorabi (prorab2) materialni qabul qiladi, sarf qiladi va hisobot yozadi.
+  // Bitta obyektda bitta prorab (egasi, 2026-11-29): ikkinchi prorab A obyektiga biriktirilmaydi — PROJECT_ROLE_TAKEN.
   const foreman2 = await employee('foreman', 'prorab2'),
-    foreman = await employee('foreman'),
+    foreman = await employee('foreman', 'foreman', false),
     warehouseManager = await employee('warehouse_manager'),
     financier = await employee('financier'),
     accountant = await employee('accountant'),
     manager = await employee('manager');
   passed.push('Employee first login requires password change; sessions revoked');
+  for (const [user, role] of [
+    [foreman, 'foreman'],
+    [await employee('manager', 'manager2', false), 'manager'],
+    [await employee('warehouse_manager', 'omborchi2', false), 'warehouse_manager'],
+  ] as const)
+    assert.equal(
+      (
+        await call(
+          'POST',
+          `/v1/employees/${user.id}/assignments`,
+          { project_id: project.id },
+          adminToken,
+          undefined,
+          409,
+        )
+      ).error.code,
+      'PROJECT_ROLE_TAKEN',
+      role,
+    );
+  passed.push('One manager, foreman, PTO engineer, financier and warehouse manager per project: a second one is rejected');
   // ---- 1.1: ro'yxat qidiruvi va filtrlari serverda (sahifalash bilan birga ishlashi uchun)
   const projectSearch = await call('GET', '/v1/projects?q=obyekt%20a', undefined, adminToken);
   assert.deepEqual(
@@ -211,6 +233,23 @@ try {
   );
   await call('GET', '/v1/employees?active=yes', undefined, adminToken, undefined, 400);
   passed.push('Project and employee lists filter by q, status, role and active on the server');
+  // Egasi (2026-12-15): bosh muhandis faqat o'z obyektidagi xodimlarni ko'radi; ish haqi ro'yxati — faqat obyekt xodimlari
+  // A obyekt a'zolari: yaratuvchi admin ham biriktirilgan; biriktirilmagan prorab, manager2, omborchi2 — yo'q
+  const assignedIds = (await call('GET', '/v1/employees?limit=100', undefined, adminToken)).items
+    .filter((e: any) => e.projects.some((p: any) => p.project_id === project.id))
+    .map((e: any) => e.id)
+    .sort();
+  for (const u of [foreman2, warehouseManager, financier, accountant, manager]) assert.ok(assignedIds.includes(u.id));
+  assert.ok(!assignedIds.includes(foreman.id));
+  const managerList = await call('GET', '/v1/employees?limit=100', undefined, manager.token);
+  assert.deepEqual(managerList.items.map((e: any) => e.id).sort(), assignedIds);
+  assert.equal(managerList.summary.total, assignedIds.length);
+  await call('GET', `/v1/employees/${foreman.id}`, undefined, manager.token, undefined, 404);
+  await call('GET', `/v1/employees/${foreman2.id}`, undefined, manager.token);
+  await call('GET', `/v1/employees/${foreman.id}`, undefined, adminToken);
+  const payrollPick = await call('GET', `/v1/finance/payroll/employees?project_id=${project.id}`, undefined, accountant.token);
+  assert.deepEqual(payrollPick.items.map((e: any) => e.id).sort(), assignedIds);
+  passed.push('Manager sees only employees of own projects; payroll employee picker lists only the project employees');
   // ---- API-09: obyekt qidiruvi (kod, buyurtmachi, manzil, status) va prorab doirasi
   const projectB = await call(
     'POST',
@@ -233,21 +272,21 @@ try {
       [projectB.id],
     );
   assert.equal(
-    (await call('GET', '/v1/projects?q=obyekt%20b', undefined, foreman.token)).items.length,
+    (await call('GET', '/v1/projects?q=obyekt%20b', undefined, foreman2.token)).items.length,
     0,
   );
   assert.deepEqual(
-    (await call('GET', '/v1/projects?q=obyekt', undefined, foreman.token)).items.map(
+    (await call('GET', '/v1/projects?q=obyekt', undefined, foreman2.token)).items.map(
       (p: any) => p.id,
     ),
     [project.id],
   );
   for (const filter of ['q=prj-77', 'q=sardor', 'q=chilonzor'])
     assert.deepEqual(
-      (await call('GET', `/v1/projects?${filter}`, undefined, foreman.token)).items,
+      (await call('GET', `/v1/projects?${filter}`, undefined, foreman2.token)).items,
       [],
     );
-  await call('GET', `/v1/projects/${projectB.id}`, undefined, foreman.token, undefined, 404);
+  await call('GET', `/v1/projects/${projectB.id}`, undefined, foreman2.token, undefined, 404);
   passed.push(
     'Project q matches code, customer and address and status filters on the server; a foreman never finds or opens an unassigned project',
   );
@@ -444,7 +483,7 @@ try {
     'PATCH',
     `/v1/projects/${projectC.id}/zones/${block.id}`,
     { version: 3, name: 'Chet', kind: 'block' },
-    foreman.token,
+    foreman2.token,
     undefined,
     403,
   );
@@ -709,7 +748,7 @@ try {
     'POST',
     `/v1/stock/commands/${consumption.id}/actions`,
     { version: 2, action: 'review' },
-    foreman.token,
+    foreman2.token,
     undefined,
     400,
   );
@@ -731,7 +770,8 @@ try {
   passed.push(
     'Partial acceptance retry is idempotent; the foreman\'s consumption posts cost at once (no review); prices redacted',
   );
-  // Prorab omborlarni va faqat o'z hisobini ko'radi; boshqa prorab hisobidan sarf qila olmaydi
+  // Prorab ombor qoldig'ini ko'rmaydi, faqat o'z qo'lidagini (egasi, 2026-11-29); ombor — faqat qaytarish manzili.
+  // Obyektga biriktirilmagan prorab undan sarf qila olmaydi.
   await call(
     'POST',
     '/v1/stock/commands',
@@ -740,11 +780,18 @@ try {
     undefined,
     404,
   );
-  const foreOverview = await call('GET', `/v1/stock/overview?project_id=${project.id}`, undefined, foreman.token);
-  assert(!foreOverview.accounts.some((x: any) => x.id === custody.id));
+  const foreOverview = await call('GET', `/v1/stock/overview?project_id=${project.id}`, undefined, foreman2.token);
   assert(foreOverview.accounts.some((x: any) => x.kind === 'warehouse'));
-  assert(foreOverview.accounts.some((x: any) => x.kind === 'custody' && x.custodian_id === foreman.id));
-  passed.push('Each assigned foreman gets an own stock account; a foreman sees warehouses and only the own account and cannot consume from another foreman');
+  assert(foreOverview.balances.length > 0);
+  assert(foreOverview.balances.every((b: any) => b.account_id === custody.id));
+  assert(foreOverview.balances.every((b: any) => b.plan_quantity === null));
+  const mainAccount = foreOverview.accounts.find((x: any) => x.kind === 'warehouse').id;
+  await call('GET', `/v1/stock/accounts/${mainAccount}/balances`, undefined, foreman2.token, undefined, 404);
+  await call('GET', `/v1/stock/ledger?account_id=${mainAccount}`, undefined, foreman2.token, undefined, 404);
+  const foreMoves = await call('GET', `/v1/stock/commands?project_id=${project.id}&limit=100`, undefined, foreman2.token);
+  assert(foreMoves.items.length > 0);
+  assert(foreMoves.items.every((c: any) => c.kind !== 'receipt' && c.kind !== 'opening'));
+  passed.push('A foreman sees only the own custody balances and movements, not the warehouse; the warehouse is listed only as a return target; an unassigned foreman cannot consume');
   await call(
     'POST',
     `/v1/stock/commands/${transfer.id}/actions`,
@@ -802,7 +849,7 @@ try {
     by_zone: [{ key: '', count: 1, total: '260.00', value: '0.00' }],
     by_section: [{ key: '', count: 1, total: '260.00', value: '0.00' }],
   });
-  const estForeman = await call('GET', `/v1/estimates/${est.id}`, undefined, foreman.token);
+  const estForeman = await call('GET', `/v1/estimates/${est.id}`, undefined, foreman2.token);
   assert.equal(estForeman.totals.total, undefined);
   assert.deepEqual(estForeman.totals.by_kind, [{ key: 'material', count: 1 }]);
   assert.equal(estForeman.lines[0].fact_value, undefined);
@@ -1109,7 +1156,7 @@ try {
       project_id: project.id,
       title: 'Sinov vazifasi',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       priority: 'normal',
     },
     adminToken,
@@ -1141,7 +1188,7 @@ try {
       project_id: project.id,
       title: 'Devor vazifasi',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       priority: 'normal',
       estimate_line_id: workEstimate.lines[0].id,
       planned_start: '2026-10-20',
@@ -1186,7 +1233,7 @@ try {
             version: 1,
             title: 'Devor vazifasi',
             assignee_id: foreman2.id,
-            reviewer_id: foreman.id,
+            reviewer_id: manager.id,
             deadline: null,
             estimate_line_id: badLine,
           },
@@ -1217,7 +1264,7 @@ try {
       version: 1,
       title: 'Devor vazifasi',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       deadline: null,
       estimate_line_id: revEstimate.lines[0].id,
     },
@@ -1266,7 +1313,7 @@ try {
       version: 2,
       title: 'Devor vazifasi (tahrir)',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       deadline: null,
       estimate_line_id: revised.lines[0].id,
     },
@@ -1281,7 +1328,7 @@ try {
       version: 3,
       title: 'Devor vazifasi',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       deadline: null,
       estimate_line_id: null,
       planned_start: null,
@@ -1309,7 +1356,7 @@ try {
     'POST',
     `/v1/tasks/${task.id}/transition`,
     { version: 3, status: 'accepted' },
-    foreman.token,
+    manager.token,
   );
   passed.push('Assignee and reviewer task transitions');
   let config = await call('GET', '/v1/company/role-permissions', undefined, adminToken);
@@ -1958,7 +2005,7 @@ try {
       project_id: project.id,
       title: 'Bildirishnoma sinovi',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       priority: 'high',
     },
     adminAgain,
@@ -2102,7 +2149,7 @@ try {
       project_id: project.id,
       title: 'Telegram o‘chirilgan sinov',
       assignee_id: foreman2.id,
-      reviewer_id: foreman.id,
+      reviewer_id: manager.id,
       priority: 'normal',
     },
     adminAgain,
@@ -3100,7 +3147,12 @@ try {
     },
     adminAgain,
   );
+  // Bitta obyektda bitta prorab va bitta bosh muhandis (egasi, 2026-11-29): xonadon sinovidagi prorab obyektdan olinadi;
+  // prorab hisoboti obyekt bosh muhandisiga boradi va faqat u tasdiqlaydi
+  await call('DELETE', `/v1/employees/${premForeman.id}/assignments`, { project_id: px.id }, adminAgain);
   await call('POST', `/v1/employees/${foreman2.id}/assignments`, { project_id: px.id }, adminAgain);
+  await call('POST', `/v1/employees/${manager.id}/assignments`, { project_id: px.id }, adminAgain);
+  const managerTok = (await call('POST', '/v1/auth/login', { login: 'manager', password: pass + '2' })).access_token;
   const floorReport = async (body: Record<string, unknown>) => {
     const r = await call(
       'POST',
@@ -3112,7 +3164,7 @@ try {
       'POST',
       `/v1/reports/${r.id}/review`,
       { version: 1, action: 'accepted', reason: 'Tekshirildi' },
-      adminAgain,
+      managerTok,
     );
   };
   // hisobot zonasi qavat ichidagi zona → B / 3-qavat; zonasiz hisobot → qator zonasi (A / 1-qavat); rejasiz qavat ustuni (Pol zonasiz)
@@ -3228,11 +3280,11 @@ try {
     { project_id: px.id, kind: 'daily', report_date: '2026-10-05', content: 'Akkord ishi', estimate_line_id: pieceEst.lines[0].id, progress_quantity: '10' },
     foreman2Again2,
   );
-  await call('POST', `/v1/reports/${pieceReport.id}/review`, { version: 1, action: 'accepted', reason: 'Tekshirildi' }, adminAgain);
+  await call('POST', `/v1/reports/${pieceReport.id}/review`, { version: 1, action: 'accepted', reason: 'Tekshirildi' }, managerTok);
   const accepted = await call('GET', `/v1/reports/${pieceReport.id}`, undefined, adminAgain);
   assert.deepEqual([accepted.progress.quantity, accepted.progress.labor_rate, accepted.progress.labor_amount], ['10.000000', undefined, undefined]);
-  await call('POST', `/v1/employees/${foreman.id}/assignments`, { project_id: px.id }, adminAgain);
-  const forePx = (await call('POST', '/v1/auth/login', { login: 'foreman', password: pass + '2' })).access_token;
+  // Narxsiz prorab nazorati obyekt prorabi (prorab2) bilan: ikkinchi prorab obyektga biriktirilmaydi
+  const forePx = (await call('POST', '/v1/auth/login', { login: 'prorab2', password: pass + '2' })).access_token;
   await call('GET', '/v1/me/earnings', undefined, foreman2Again2, undefined, 404);
   await call('GET', `/v1/employees/${foreman.id}/earnings`, undefined, adminAgain, undefined, 404);
   const piecePeriod = await call('POST', '/v1/finance/payroll/periods', { project_id: px.id, month: '2026-10-01' }, adminAgain);
@@ -3656,10 +3708,40 @@ try {
     { project_id: projectQ.id, warehouse_id: qWarehouse.warehouse.id },
     adminAgain,
   );
-  await call('POST', `/v1/employees/${foreman.id}/assignments`, { project_id: projectQ.id }, adminAgain);
+  await call('POST', `/v1/employees/${manager.id}/assignments`, { project_id: projectQ.id }, adminAgain);
   const qOpeningBody = { project_id: projectQ.id, kind: 'opening', material_id: brick.id, to_account_id: qWarehouse.account.id, quantity: '1', unit_cost: '80', reason: 'Boshlang‘ich qoldiq' };
+  // «Materiallar» tabi obyekt bo'yicha (egasi, 2026-11-28): smetadagi material smetani ko'ruvchiga ko'rinadi,
+  // omborchiga faqat ombor harakatidan keyin; boshqa obyektning materiallari chiqmaydi.
+  const qMaterials = async (token: string) =>
+    (await call('GET', `/v1/materials?project_id=${projectQ.id}&limit=100`, undefined, token)).items.map((m: any) => m.id);
+  assert.deepEqual(await qMaterials(adminAgain), [brick.id]);
+  assert.deepEqual(await qMaterials(whP), []);
   await call('POST', '/v1/stock/commands', qOpeningBody, adminAgain, undefined, 403);
   await call('POST', '/v1/stock/commands', qOpeningBody, whP);
+  assert.deepEqual(await qMaterials(whP), [brick.id]);
+  passed.push('Project material list shows only materials of that project: estimate lines for estimate readers, stock commands for everyone');
+  // Smeta arxivlanganda faqat shu smetaga tegishli, boshqa joyda ishlatilmagan materiallar arxivlanadi (egasi, 2026-11-28).
+  const lonely = await call('POST', '/v1/materials', { name: 'Arxiv materiali', unit_id: 'kg' }, whP);
+  await call('POST', `/v1/materials/${lonely.id}/aliases`, { name: 'Arxiv nakladnoy nomi' }, whP);
+  const lonelyEstimate = await call(
+    'POST',
+    '/v1/estimates',
+    {
+      project_id: projectQ.id,
+      name: 'Arxivlanadigan smeta',
+      lines: [
+        { kind: 'material', description: 'Arxiv materiali', material_id: lonely.id, unit_id: 'kg', quantity: '1', unit_price: '5' },
+        { kind: 'material', description: 'G‘isht', material_id: brick.id, unit_id: 'pcs', quantity: '1', unit_price: '100' },
+      ],
+    },
+    adminAgain,
+  );
+  assert.deepEqual((await qMaterials(adminAgain)).sort(), [brick.id, lonely.id].sort());
+  await call('DELETE', `/v1/estimates/${lonelyEstimate.id}`, { version: lonelyEstimate.revision, reason: 'Arxiv sinovi' }, adminAgain);
+  assert.deepEqual(await qMaterials(adminAgain), [brick.id]);
+  assert.equal((await call('GET', '/v1/materials?q=Arxiv', undefined, adminAgain)).items.length, 0);
+  assert.equal((await admin!.query('SELECT count(*)::int n FROM material_aliases WHERE material_id=$1', [lonely.id])).rows[0].n, 0);
+  passed.push('Archiving an estimate archives its materials used nowhere else (no other live estimate, no stock movement) and frees their aliases; shared materials stay');
   const qTransfer = await call(
     'POST',
     '/v1/stock/commands',
@@ -3792,7 +3874,17 @@ try {
   assert.equal(dashD3.finance.period_expense, '-400.00');
   // D (D23): obyekt moliya kartasi — GET /v1/projects/:id `finance` faqat narx huquqi bilan; to'langan = to'lov + avans
   // (storno asl tur bilan netto), kassalar aro o'tkazma kirmaydi; tushum — buyurtmachidan kirim
-  const finD = async () => (await call('GET', `/v1/projects/${projectD.id}`, undefined, adminAgain)).finance;
+  // Qarz va avans kontragentlar bo'yicha ro'yxati (egasi, 2026-11-29) alohida tekshiriladi
+  const finFull = async () => (await call('GET', `/v1/projects/${projectD.id}`, undefined, adminAgain)).finance;
+  const finD = async () => {
+    const { debt_items: _d, advance_items: _a, ...card } = await finFull();
+    return card;
+  };
+  const finItems = async () => {
+    const f = await finFull();
+    return [f.debt_items, f.advance_items].map((list: any[]) => list.map((i) => [i.counterparty_id, i.amount]));
+  };
+  assert.deepEqual(await finItems(), [[[supplier.id, '300.00']], []]);
   assert.deepEqual(await finD(), {
     plan_total: '0.00',
     fact_total: '300.00',
@@ -3813,14 +3905,15 @@ try {
   await cashD({ kind: 'cash_transfer', amount: '100.00', target_cash_account_id: cardCashbox.id, description: 'Kassalar aro o‘tkazma (karta testi)' });
   let finCard = await finD();
   assert.deepEqual([finCard.paid, finCard.debt, finCard.advances, finCard.income], ['350.00', '0.00', '50.00', '1000.00']);
+  assert.deepEqual(await finItems(), [[], [[supplier.id, '50.00']]]);
   await call('POST', `/v1/finance/documents/${payD.id}/reverse`, { reason: 'To‘lov stornosi (karta testi)' }, adminAgain);
   finCard = await finD();
   assert.deepEqual([finCard.paid, finCard.debt, finCard.fact_total], ['50.00', '300.00', '300.00']);
-  const foreCard = (await call('POST', '/v1/auth/login', { login: 'foreman', password: pass + '2' })).access_token;
+  const foreCard = (await call('POST', '/v1/auth/login', { login: 'prorab2', password: pass + '2' })).access_token;
   assert.equal((await call('GET', `/v1/projects/${project.id}`, undefined, foreCard)).finance, null);
   assert((await call('GET', `/v1/projects/${project.id}`, undefined, adminAgain)).finance.plan_total !== undefined);
   passed.push(
-    'Project finance card: plan, fact, remaining, paid (payments and advances net of reversals, transfers excluded), debt, advances and customer income come from the server, only with prices.read',
+    'Project finance card: plan, fact, remaining, paid (payments and advances net of reversals, transfers excluded), debt, advances and customer income come from the server, only with prices.read; debt and advances open a per-counterparty list',
   );
   // Budjetdan oshgan obyekt "Budjetlar" sahifasi bilan bir xil: budjet oylari fakti > budjet
   // Budjet xarajatlar oyiga (expenseP — 2026-10-05); dashboardning 6 oylik davri shu oyni o'z ichiga oladi
@@ -4873,7 +4966,7 @@ try {
       { project_id: projectQ.id, kind: 'daily', report_date: '2026-10-06', content: 'Form 5 akkord', estimate_line_id: lineId, progress_quantity: qty },
       foreman2Again2,
     );
-    await call('POST', `/v1/reports/${r.id}/review`, { version: 1, action: 'accepted', reason: 'Tekshirildi' }, adminAgain);
+    await call('POST', `/v1/reports/${r.id}/review`, { version: 1, action: 'accepted', reason: 'Tekshirildi' }, managerTok);
     return { ...(await call('GET', `/v1/reports/${r.id}`, undefined, adminAgain)).progress, report: r.id };
   };
   const kladkaDone = await f5report(kladka.id, '10');
@@ -5382,7 +5475,7 @@ try {
       { project_id: projectQ.id, kind: 'daily', report_date: day, content: 'S4 dalolatnoma', estimate_line_id: lineId, progress_quantity: qty },
       foreman2Again2,
     );
-    await call('POST', `/v1/reports/${r.id}/review`, { version: 1, action: 'accepted', reason: 'Tekshirildi' }, adminAgain);
+    await call('POST', `/v1/reports/${r.id}/review`, { version: 1, action: 'accepted', reason: 'Tekshirildi' }, managerTok);
     return (await call('GET', `/v1/reports/${r.id}`, undefined, adminAgain)).progress;
   };
   // 2025-yil fakti: «qurilish boshidan» ga kiradi, «yil boshidan» ga emas
@@ -5566,7 +5659,7 @@ try {
   const ptoPerms = await call('GET', '/v1/me/permissions', undefined, ptoP);
   assert.deepEqual(
     [...ptoPerms.permissions].sort(),
-    ['estimates.edit', 'estimates.import', 'estimates.read', 'files.read', 'files.write', 'prices.read', 'projects.read', 'reports.read', 'reports.review', 'reports.submit', 'stock.read', 'tasks.read'],
+    ['estimates.edit', 'estimates.import', 'estimates.read', 'files.read', 'files.write', 'prices.read', 'projects.read', 'reports.read', 'stock.read', 'tasks.read'],
   );
   assert.deepEqual(
     [ptoPerms.pages.estimates.update, ptoPerms.pages.finance.read, ptoPerms.pages.projects.create, ptoPerms.pages.stock.create, ptoPerms.pages.employees.read],
@@ -5576,7 +5669,49 @@ try {
   await call('POST', '/v1/projects', { name: 'PTO obyekti' }, ptoP, undefined, 403);
   await call('POST', '/v1/stock/commands', { project_id: projectQ.id, kind: 'receipt', material_id: s4Block.id, to_account_id: qWarehouse.account.id, quantity: '1', unit_cost: '1', reason: 'PTO kirimi' }, ptoP, undefined, 403);
   passed.push(
-    'D44: the PTO engineer reads, imports and edits estimates, sees prices and opens the F-2/F-3 act with its Excel file, reviews reports and reads stock; finance, project creation and stock operations are refused; the chief engineer opens the act without the finance page (N-02)',
+    'D44: the PTO engineer reads, imports and edits estimates, sees prices and opens the F-2/F-3 act with its Excel file and reads stock; finance, project creation and stock operations are refused; the chief engineer opens the act without the finance page (N-02)',
+  );
+  // Egasi (2026-11-29): prorab hisoboti obyekt bosh muhandisiga, bosh muhandisniki mijoz adminiga; faqat oluvchi tasdiqlaydi;
+  // PTO faqat qabul qilingan hisobotlarni va obyektning barcha vazifalarini ko'radi; sabab va izoh ixtiyoriy
+  const recipientIds = async (token: string) =>
+    (await call('GET', `/v1/reports/recipients?project_id=${projectQ.id}`, undefined, token)).items.map((u: any) => u.id);
+  assert.deepEqual(await recipientIds(foreman2Again2), [manager.id]);
+  assert.deepEqual(await recipientIds(managerQ), [auth.user.id]);
+  await call('GET', `/v1/reports/recipients?project_id=${projectQ.id}`, undefined, ptoP, undefined, 403);
+  const routedBody = { project_id: projectQ.id, kind: 'daily', report_date: '2026-10-07', content: 'Yo‘naltirilgan hisobot' };
+  assert.equal(
+    (await call('POST', '/v1/reports', { ...routedBody, recipient_id: auth.user.id }, foreman2Again2, undefined, 400)).error.code,
+    'REPORT_RECIPIENT_INVALID',
+  );
+  await call('POST', '/v1/reports', routedBody, ptoP, undefined, 403);
+  const routed = await call('POST', '/v1/reports', routedBody, foreman2Again2);
+  assert.equal(routed.recipient_id, manager.id);
+  const ptoReportIds = async () =>
+    (await call('GET', `/v1/reports?project_id=${projectQ.id}&limit=100`, undefined, ptoP)).items.map((r: any) => r.id);
+  assert(!(await ptoReportIds()).includes(routed.id));
+  await call('GET', `/v1/reports/${routed.id}`, undefined, ptoP, undefined, 404);
+  assert.equal(
+    (await call('POST', `/v1/reports/${routed.id}/review`, { version: 1, action: 'accepted' }, adminAgain, undefined, 403)).error.code,
+    'REPORT_NOT_RECIPIENT',
+  );
+  await call('POST', `/v1/reports/${routed.id}/review`, { version: 1, action: 'accepted' }, ptoP, undefined, 403);
+  await call('POST', `/v1/reports/${routed.id}/review`, { version: 1, action: 'accepted', reason: '' }, managerQ);
+  assert((await ptoReportIds()).includes(routed.id));
+  assert.equal((await call('GET', `/v1/reports/${routed.id}`, undefined, ptoP)).recipient_name, 'manager');
+  const managerReport = await call('POST', '/v1/reports', { ...routedBody, content: 'Bosh muhandis hisoboti' }, managerQ);
+  assert.equal(managerReport.recipient_id, auth.user.id);
+  await call('POST', `/v1/reports/${managerReport.id}/review`, { version: 1, action: 'returned' }, adminAgain);
+  const ptoTask = await call(
+    'POST',
+    '/v1/tasks',
+    { project_id: projectQ.id, title: 'PTO ko‘radigan vazifa', assignee_id: foreman2.id, reviewer_id: manager.id, priority: 'normal' },
+    adminAgain,
+  );
+  assert((await call('GET', `/v1/tasks?project_id=${projectQ.id}&limit=100`, undefined, ptoP)).items.some((x: any) => x.id === ptoTask.id));
+  await call('GET', `/v1/tasks/${ptoTask.id}`, undefined, ptoP);
+  await call('POST', `/v1/tasks/${ptoTask.id}/transition`, { version: 1, status: 'in_progress' }, ptoP, undefined, 403);
+  passed.push(
+    'Report routing: a foreman reports to the project chief engineer, the chief engineer to the company admin, only the recipient reviews (reason optional); the PTO engineer neither submits nor reviews, sees only accepted reports and every project task',
   );
   passed.push(
     'S4: the completion act for a period (accepted reports by report date, corrections by their own date, Form 5 resources as norm × work share, normless materials from linked stock consumption with reversals, facts across revisions by lineage at current prices) feeds the S3 chain for the period, the year and since the start, with the contract percent; removed lines and unlinked consumption are warnings; foreman and brigadier are refused; the Excel file has F-2 and F-3 sheets with values and is audited',

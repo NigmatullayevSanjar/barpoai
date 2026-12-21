@@ -11,14 +11,24 @@ import {
   pageQuery,
   version,
   reason,
+  optionalReason,
   qty,
   date,
   timestamp,
   queryBool,
 } from './schemas.js';
 import { assertEstimateLine, taskLineSql, taskLineJoinSql } from './estimates.js';
-import { projectScope, assignedUser, allowed } from './permissions.js';
-import { notify, projectRecipients } from './notify.js';
+import {
+  projectScope,
+  assignedUser,
+  allowed,
+  reportRecipient,
+  reportRecipients,
+  reportAccess,
+  reportVisibleSql,
+  canSeeReport,
+} from './permissions.js';
+import { notify } from './notify.js';
 import { invariant } from './errors.js';
 /** Ruxsat doirasidagi vazifalar ro'yxati; eksport ham shu so'rovdan foydalanadi. */
 export async function listTasks(db: Db, actor: Row, query: Row) {
@@ -36,7 +46,8 @@ export async function listTasks(db: Db, actor: Row, query: Row) {
         [
           actor.tenant_id,
           query.project_id,
-          await allowed(db, actor, 'tasks.manage'),
+          // PTO injeneri obyektning barcha vazifalarini ko'radi (egasi, 2026-11-29), boshqarmaydi
+          (await allowed(db, actor, 'tasks.manage')) || actor.role === 'pto_engineer',
           actor.id,
           query.limit,
           query.offset,
@@ -163,7 +174,7 @@ export function workRoutes(add: (r: Endpoint) => void) {
     body: z.strictObject({
       version,
       status: z.enum(['in_progress', 'submitted', 'returned', 'accepted']),
-      note: reason.optional(),
+      note: optionalReason.optional(),
     }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
@@ -190,7 +201,6 @@ export function workRoutes(add: (r: Endpoint) => void) {
         accepted: [],
       };
       invariant(transitions[task.status]?.includes(body.status), 'INVALID_TRANSITION');
-      if (body.status === 'returned') invariant(body.note, 'RETURN_REASON_REQUIRED', 400);
       const row = await one(
         db,
         'UPDATE tasks SET status=$2,version=version+1 WHERE id=$1 RETURNING *',
@@ -230,10 +240,12 @@ export function workRoutes(add: (r: Endpoint) => void) {
       progress_quantity: qty.optional(),
       estimate_line_id: uuid.optional(),
       forecast_end: date.optional(),
+      recipient_id: uuid.optional(),
     }),
     idempotent: true,
     handler: async ({ db, actor, body }) => {
       await projectScope(db, actor, body.project_id);
+      const recipient = await reportRecipient(db, actor, body.project_id, body.recipient_id);
       invariant(
         (body.progress_quantity === undefined) === (body.estimate_line_id === undefined),
         'PROGRESS_LINE_REQUIRED',
@@ -249,7 +261,7 @@ export function workRoutes(add: (r: Endpoint) => void) {
       }
       const report = await one(
         db,
-        'INSERT INTO reports(tenant_id,project_id,zone_id,author_id,kind,report_date,content,progress_quantity,estimate_line_id,forecast_end) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+        'INSERT INTO reports(tenant_id,project_id,zone_id,author_id,kind,report_date,content,progress_quantity,estimate_line_id,forecast_end,recipient_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
         [
           actor.tenant_id,
           body.project_id,
@@ -261,27 +273,33 @@ export function workRoutes(add: (r: Endpoint) => void) {
           body.progress_quantity ?? null,
           body.estimate_line_id ?? null,
           body.forecast_end ?? null,
+          recipient,
         ],
       );
       const project = await one(db, 'SELECT name FROM projects WHERE id=$1', [body.project_id]);
-      for (const user of await projectRecipients(
-        db,
-        actor.tenant_id,
-        body.project_id,
-        ['foreman'],
-        actor.id,
-      ))
-        await notify(db, {
-          tenant_id: actor.tenant_id,
-          user_id: user,
-          project_id: body.project_id,
-          kind: 'report.submitted',
-          title: body.kind === 'daily' ? '📝 Yangi kunlik hisobot' : '📝 Yangi haftalik hisobot',
-          body: `Obyekt: ${project.name}\nMuallif: ${actor.display_name}\nSana: ${body.report_date}`,
-          payload: { report_id: report.id },
-          dedup_key: `report.submitted:${report.id}:${user}`,
-        });
+      await notify(db, {
+        tenant_id: actor.tenant_id,
+        user_id: recipient,
+        project_id: body.project_id,
+        kind: 'report.submitted',
+        title: body.kind === 'daily' ? '📝 Yangi kunlik hisobot' : '📝 Yangi haftalik hisobot',
+        body: `Obyekt: ${project.name}\nMuallif: ${actor.display_name}\nSana: ${body.report_date}`,
+        payload: { report_id: report.id },
+        dedup_key: `report.submitted:${report.id}:${recipient}`,
+      });
       return report;
+    },
+  });
+  add({
+    method: 'GET',
+    path: '/v1/reports/recipients',
+    summary:
+      'Hisobot kimga yuboriladi (egasi, 2026-11-29): prorab — obyekt bosh muhandisi, boshqalar — mijoz admini; birinchisi standart',
+    permission: 'reports.submit',
+    query: z.object({ project_id: uuid }),
+    handler: async ({ db, actor, query }) => {
+      await projectScope(db, actor, query.project_id);
+      return { items: await reportRecipients(db, actor, query.project_id) };
     },
   });
   add({
@@ -297,24 +315,28 @@ export function workRoutes(add: (r: Endpoint) => void) {
     }),
     handler: async ({ db, actor, query }) => {
       await projectScope(db, actor, query.project_id);
+      const a = await reportAccess(db, actor);
       return {
         items: (
           await db.query(
-            `SELECT r.*,r.progress_quantity::text,u.display_name author_name,rb.display_name reviewed_by_name,z.name zone_name,l.description estimate_line_name,l.unit_id estimate_unit,
+            `SELECT r.*,r.progress_quantity::text,u.display_name author_name,rb.display_name reviewed_by_name,rc.display_name recipient_name,z.name zone_name,l.description estimate_line_name,l.unit_id estimate_unit,
                     (SELECT count(*)::int FROM files f WHERE f.tenant_id=r.tenant_id AND f.report_id=r.id AND f.archived_at IS NULL) file_count
-             FROM reports r JOIN users u ON u.id=r.author_id LEFT JOIN users rb ON rb.id=r.reviewed_by LEFT JOIN zones z ON z.id=r.zone_id LEFT JOIN estimate_lines l ON l.id=r.estimate_line_id
-             WHERE r.tenant_id=$1 AND r.project_id=$2 AND r.archived_at IS NULL AND ($3 OR r.author_id=$4)
+             FROM reports r JOIN users u ON u.id=r.author_id LEFT JOIN users rb ON rb.id=r.reviewed_by LEFT JOIN users rc ON rc.id=r.recipient_id
+               LEFT JOIN zones z ON z.id=r.zone_id LEFT JOIN estimate_lines l ON l.id=r.estimate_line_id
+             WHERE r.tenant_id=$1 AND r.project_id=$2 AND r.archived_at IS NULL AND ${reportVisibleSql('$4', '$3', '$9', '$10')}
                AND ($7::text IS NULL OR r.status=$7) AND ($8::text IS NULL OR r.kind=$8)
              ORDER BY r.report_date DESC,r.created_at DESC,r.id LIMIT $5 OFFSET $6`,
             [
               actor.tenant_id,
               query.project_id,
-              await allowed(db, actor, 'reports.review'),
-              actor.id,
+              a.admin,
+              a.me,
               query.limit,
               query.offset,
               query.status ?? null,
               query.kind ?? null,
+              a.reviewer,
+              a.pto,
             ],
           )
         ).rows,
@@ -327,7 +349,7 @@ export function workRoutes(add: (r: Endpoint) => void) {
     summary: 'Hisobotni qabul yoki qaytarish; stock sarfi qayta post qilinmaydi',
     permission: 'reports.review',
     params: idParams,
-    body: z.strictObject({ version, action: z.enum(['accepted', 'returned']), reason }),
+    body: z.strictObject({ version, action: z.enum(['accepted', 'returned']), reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
       const report = await one(
@@ -337,6 +359,8 @@ export function workRoutes(add: (r: Endpoint) => void) {
       );
       await projectScope(db, actor, report.project_id);
       invariant(actor.id !== report.author_id, 'SELF_REVIEW_FORBIDDEN', 403);
+      // Egasi (2026-11-29): hisobotni faqat oluvchi tasdiqlaydi (oluvchisiz eski hisobot — huquqi borlar)
+      invariant(!report.recipient_id || report.recipient_id === actor.id, 'REPORT_NOT_RECIPIENT', 403);
       invariant(report.version === body.version, 'VERSION_CONFLICT');
       invariant(report.status === 'submitted', 'INVALID_TRANSITION');
       if (body.action === 'accepted') {
@@ -365,7 +389,7 @@ export function workRoutes(add: (r: Endpoint) => void) {
         project_id: report.project_id,
         kind: `report.${body.action}`,
         title: body.action === 'accepted' ? '✅ Hisobot qabul qilindi' : '↩️ Hisobot qaytarildi',
-        body: `Sana: ${report.report_date}\nIzoh: ${body.reason}`,
+        body: `Sana: ${report.report_date}${body.reason ? `\nIzoh: ${body.reason}` : ''}`,
         payload: { report_id: report.id },
         dedup_key: `report.${body.action}:${report.id}:${row.version}`,
       });
@@ -487,12 +511,12 @@ export function workRoutes(add: (r: Endpoint) => void) {
       );
       await projectScope(db, actor, file.project_id);
       if (file.report_id) {
-        const report = await one(db, 'SELECT author_id FROM reports WHERE tenant_id=$1 AND id=$2', [
+        const report = await one(db, 'SELECT author_id,recipient_id,status FROM reports WHERE tenant_id=$1 AND id=$2', [
           actor.tenant_id,
           file.report_id,
         ]);
         invariant(
-          report.author_id === actor.id || (await allowed(db, actor, 'reports.review')),
+          await canSeeReport(db, actor, report),
           'NOT_FOUND',
           404,
         );

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorMessage, useT } from '@/lib/i18n';
-import { formatQuantity, unitLabel } from '@/lib/format';
+import { formatQuantity, trimZeros, unitLabel } from '@/lib/format';
 import { Alert, Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { useToast } from '@/components/ui/Toast';
@@ -120,7 +120,6 @@ export function CommandModal({ kind, projectId, accounts, balances, preset, onCl
   const valid =
     material &&
     qty &&
-    reason.trim().length >= 5 &&
     (!needsSource || from) &&
     (kind === 'consumption' || to);
   const hints: Record<string, string> = {
@@ -252,7 +251,7 @@ export function CommandModal({ kind, projectId, accounts, balances, preset, onCl
         </div>
         <Textarea
           label={t('stock.reason')}
-          hint={t('common.reason_hint')}
+          hint={t('common.reason_optional')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
@@ -313,7 +312,7 @@ export function ReconcileModal({
           <Button
             onClick={() => save.mutate(undefined)}
             loading={save.isPending}
-            disabled={!material || !counted || reason.trim().length < 5}
+            disabled={!material || !counted}
           >
             {t('common.save')}
           </Button>
@@ -352,7 +351,7 @@ export function ReconcileModal({
         </div>
         <Textarea
           label={t('stock.reason')}
-          hint={t('common.reason_hint')}
+          hint={t('common.reason_optional')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
@@ -371,7 +370,7 @@ export function MinimumModal({
   onClose: () => void;
 }) {
   const { t } = useT();
-  const [qty, setQty] = useState(balance.minimum_quantity);
+  const [qty, setQty] = useState(trimZeros(balance.minimum_quantity));
   const save = useStockMutation(
     () =>
       api(`/v1/stock/accounts/${account.id}/minimum`, {
@@ -417,7 +416,7 @@ export function CommandActionModal({
   onClose: () => void;
 }) {
   const { t } = useT();
-  const [qty, setQty] = useState(command.remaining_quantity);
+  const [qty, setQty] = useState(trimZeros(command.remaining_quantity));
   const [reason, setReason] = useState('');
   const save = useStockMutation(
     () =>
@@ -460,7 +459,6 @@ export function CommandActionModal({
             variant={action === 'reverse' || action === 'cancel' ? 'danger' : 'primary'}
             onClick={() => save.mutate(undefined)}
             loading={save.isPending}
-            disabled={needReason && reason.trim().length < 5}
           >
             {t('common.confirm')}
           </Button>
@@ -478,7 +476,7 @@ export function CommandActionModal({
         )}
         <Textarea
           label={t('stock.reason')}
-          hint={needReason ? t('common.reason_hint') : undefined}
+          hint={needReason ? t('common.reason_optional') : undefined}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />

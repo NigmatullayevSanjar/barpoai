@@ -568,7 +568,7 @@ async function runAction(db: Db, user: Row, action: string, lang: Lang): Promise
            LEFT JOIN warehouses w ON w.id=a.warehouse_id LEFT JOIN users u ON u.id=a.custodian_id
            WHERE b.tenant_id=$1 AND ($2 OR b.quantity-b.reserved<b.minimum_quantity)
              AND ($3='tenant_admin' OR EXISTS(SELECT 1 FROM project_assignments pa WHERE pa.tenant_id=a.tenant_id AND pa.project_id=a.project_id AND pa.user_id=$4))
-             AND ($3<>'foreman' OR a.custodian_id IS NULL OR a.custodian_id=$4)
+             AND ($3<>'foreman' OR a.custodian_id=$4)
              AND ($3<>'warehouse_manager' OR a.warehouse_id IS NULL OR EXISTS(SELECT 1 FROM warehouse_assignments wa WHERE wa.tenant_id=a.tenant_id AND wa.warehouse_id=a.warehouse_id AND wa.user_id=$4))
            ORDER BY p.name,m.name LIMIT 25`,
           [user.tenant_id, action === 'balances', user.role, user.id],

@@ -1,8 +1,8 @@
 import type pg from 'pg';
 import { type Db, type Row, one, transaction, audit } from './db.js';
-import { allowed } from './permissions.js';
+import { allowed, reportRecipient } from './permissions.js';
 import { invariant } from './errors.js';
-import { notify, projectRecipients } from './notify.js';
+import { notify } from './notify.js';
 import { quantity } from './money.js';
 import { sameWorkSql } from './estimates.js';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -236,9 +236,11 @@ export async function continueProgressFlow(
           [user.tenant_id, s.line_id],
         )
       : null;
+    // Egasi (2026-11-29): Telegram hisobot standart oluvchiga (prorab — bosh muhandis, boshqalar — admin)
+    const recipient = await reportRecipient(db, user, project.id);
     const report = await one(
       db,
-      'INSERT INTO reports(tenant_id,project_id,author_id,kind,report_date,content,progress_quantity,estimate_line_id) VALUES($1,$2,$3,$4,current_date,$5,$6,$7) RETURNING *',
+      'INSERT INTO reports(tenant_id,project_id,author_id,kind,report_date,content,progress_quantity,estimate_line_id,recipient_id) VALUES($1,$2,$3,$4,current_date,$5,$6,$7,$8) RETURNING *',
       [
         user.tenant_id,
         project.id,
@@ -247,6 +249,7 @@ export async function continueProgressFlow(
         s.content,
         line ? s.quantity : null,
         line?.id ?? null,
+        recipient,
       ],
     );
     let photoNote = '';
@@ -258,23 +261,16 @@ export async function continueProgressFlow(
         photoNote = '\n' + t(lang, 'photo_invalid');
       }
     }
-    for (const recipient of await projectRecipients(
-      db,
-      user.tenant_id,
-      project.id,
-      ['foreman'],
-      user.id,
-    ))
-      await notify(db, {
-        tenant_id: user.tenant_id,
-        user_id: recipient,
-        project_id: project.id,
-        kind: 'report.submitted',
-        title: '📝 Yangi kunlik hisobot',
-        body: `Obyekt: ${project.name}\nMuallif: ${user.display_name} (Telegram)${line ? `\n${line.description}: ${quantity(s.quantity!)} ${line.unit_id}` : ''}`,
-        payload: { report_id: report.id },
-        dedup_key: `report.submitted:${report.id}:${recipient}`,
-      });
+    await notify(db, {
+      tenant_id: user.tenant_id,
+      user_id: recipient,
+      project_id: project.id,
+      kind: 'report.submitted',
+      title: '📝 Yangi kunlik hisobot',
+      body: `Obyekt: ${project.name}\nMuallif: ${user.display_name} (Telegram)${line ? `\n${line.description}: ${quantity(s.quantity!)} ${line.unit_id}` : ''}`,
+      payload: { report_id: report.id },
+      dedup_key: `report.submitted:${report.id}:${recipient}`,
+    });
     await audit(db, user, 'report.create', report.id, { channel: 'telegram' });
     await saveState(db, user.id, {});
     return t(lang, 'report_created', {

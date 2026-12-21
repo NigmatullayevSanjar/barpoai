@@ -31,6 +31,8 @@ export const tenantDomain = z
 export const identifier = z.string().trim().min(3).max(64);
 export const version = z.number().int().positive();
 export const reason = z.string().trim().min(5).max(2000);
+// Egasi (2026-11-29): kompaniya ichidagi sabab va izohlar majburiy emas (bo'sh bo'lsa '' saqlanadi).
+export const optionalReason = z.string().trim().max(2000).default('');
 export const estimateLine = z.strictObject({
   kind: z.enum(['material', 'labor', 'equipment', 'service']),
   description: text,
@@ -97,7 +99,7 @@ export const stockInput = z.strictObject({
   unit_cost: amount.optional(),
   estimate_line_id: uuid.optional(),
   zone_id: uuid.optional(),
-  reason,
+  reason: optionalReason,
 });
 export const financeInput = z.strictObject({
   project_id: uuid,
@@ -125,7 +127,7 @@ export const financeInput = z.strictObject({
   external_ref: z.string().min(1).max(200).optional(),
   reference: z.string().trim().min(1).max(120).optional(),
   due_date: date.optional(),
-  description: reason,
+  description: optionalReason,
   document_date: date,
 });
 export const idParams = z.strictObject({ id: uuid });

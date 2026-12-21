@@ -474,6 +474,7 @@ export function Stat({
   sub,
   accent,
   to,
+  onClick,
   tone,
 }: {
   label: ReactNode;
@@ -481,6 +482,8 @@ export function Stat({
   sub?: ReactNode;
   accent?: boolean;
   to?: string;
+  /** Karta bosilganda (masalan, tafsilot oynasini ochish); `to` bo'lmasa tugma sifatida chiziladi. */
+  onClick?: () => void;
   /** Qiymat rangi (Figma KPI: qizil — muammo, yashil — ijobiy, sariq — ogohlantirish). */
   tone?: 'danger' | 'success' | 'warning';
 }) {
@@ -496,6 +499,10 @@ export function Stat({
     <Link to={to} className={`${cls} stat-link`}>
       {body}
     </Link>
+  ) : onClick ? (
+    <button type="button" className={`${cls} stat-link`} onClick={onClick}>
+      {body}
+    </button>
   ) : (
     <div className={cls}>{body}</div>
   );

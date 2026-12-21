@@ -342,7 +342,6 @@ function ReverseModal({ doc, onClose }: { doc: FinanceDocument; onClose: () => v
             variant="danger"
             onClick={() => m.mutate(undefined)}
             loading={m.isPending}
-            disabled={reason.trim().length < 5}
           >
             {t('common.confirm')}
           </Button>
@@ -353,7 +352,7 @@ function ReverseModal({ doc, onClose }: { doc: FinanceDocument; onClose: () => v
         <p className="muted text-sm">{t('fin.reverse_confirm')}</p>
         <Textarea
           label={t('common.reason')}
-          hint={t('common.reason_hint')}
+          hint={t('common.reason_optional')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />

@@ -254,7 +254,7 @@ function PaymentRequestModal({
           <Button
             onClick={() => save.mutate(undefined)}
             loading={save.isPending}
-            disabled={!project || !cp || !amount || purpose.trim().length < 5}
+            disabled={!project || !cp || !amount}
           >
             {t('common.confirm')}
           </Button>
@@ -325,7 +325,7 @@ function PaymentRequestModal({
         <Textarea
           wrapClassName="span-2"
           label={t('fin.pr.purpose')}
-          hint={t('common.reason_hint')}
+          hint={t('common.reason_optional')}
           value={purpose}
           onChange={(e) => setPurpose(e.target.value)}
         />

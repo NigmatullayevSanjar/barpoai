@@ -11,7 +11,7 @@ import {
   likePattern,
   queryBool,
   version,
-  reason,
+  optionalReason,
   qty,
   amount,
   date,
@@ -66,7 +66,7 @@ export function operationRoutes(add: (r: Endpoint) => void) {
       material_id: uuid,
       counted_quantity: qty,
       unit_cost: amount.optional(),
-      reason,
+      reason: optionalReason,
     }),
     idempotent: true,
     sensitive: true,
@@ -109,22 +109,41 @@ export function operationRoutes(add: (r: Endpoint) => void) {
     method: 'GET',
     path: '/v1/materials',
     summary:
-      'Kompaniya materiallari (narxsiz; obyekt ko‘rish huquqi yetarli); q — nom yoki muqobil nom bo‘yicha qidiruv (alias — topilgan muqobil nom)',
+      'Kompaniya materiallari (narxsiz; obyekt ko‘rish huquqi yetarli); q — nom yoki muqobil nom bo‘yicha qidiruv (alias — topilgan muqobil nom); project_id — faqat shu obyektda ombor harakati bor yoki (smetani ko‘ruvchi va prorab uchun) obyekt smetasidagi materiallar',
     permission: 'projects.read',
-    query: searchQuery,
-    handler: async ({ db, actor, query }) => ({
-      items: (
-        await db.query(
-          `SELECT m.*,(SELECT a.name FROM material_aliases a WHERE a.tenant_id=m.tenant_id AND a.material_id=m.id AND a.name ILIKE $4 ESCAPE '\\'
-                         AND m.name NOT ILIKE $4 ESCAPE '\\' ORDER BY a.name LIMIT 1) alias
-           FROM materials m WHERE m.tenant_id=$1 AND m.archived_at IS NULL
-             AND ($4::text IS NULL OR m.name ILIKE $4 ESCAPE '\\'
-                  OR EXISTS(SELECT 1 FROM material_aliases a WHERE a.tenant_id=m.tenant_id AND a.material_id=m.id AND a.name ILIKE $4 ESCAPE '\\'))
-           ORDER BY m.name,m.id LIMIT $2 OFFSET $3`,
-          [actor.tenant_id, query.limit, query.offset, query.q ? likePattern(query.q) : null],
-        )
-      ).rows,
-    }),
+    query: searchQuery.extend({ project_id: uuid.optional() }),
+    handler: async ({ db, actor, query }) => {
+      if (query.project_id) await projectScope(db, actor, query.project_id);
+      // Omborchi smetani ko'rmaydi (2026-11-23): unga faqat ombor harakati bo'yicha.
+      const withEstimate =
+        !!query.project_id &&
+        ((await allowed(db, actor, 'estimates.read')) || (await allowed(db, actor, 'stock.consume')));
+      return {
+        items: (
+          await db.query(
+            `SELECT m.*,(SELECT a.name FROM material_aliases a WHERE a.tenant_id=m.tenant_id AND a.material_id=m.id AND a.name ILIKE $4 ESCAPE '\\'
+                           AND m.name NOT ILIKE $4 ESCAPE '\\' ORDER BY a.name LIMIT 1) alias
+             FROM materials m WHERE m.tenant_id=$1 AND m.archived_at IS NULL
+               AND ($4::text IS NULL OR m.name ILIKE $4 ESCAPE '\\'
+                    OR EXISTS(SELECT 1 FROM material_aliases a WHERE a.tenant_id=m.tenant_id AND a.material_id=m.id AND a.name ILIKE $4 ESCAPE '\\'))
+               AND ($5::uuid IS NULL
+                    OR EXISTS(SELECT 1 FROM stock_commands c WHERE c.tenant_id=m.tenant_id AND c.material_id=m.id AND c.project_id=$5)
+                    OR ($6 AND EXISTS(SELECT 1 FROM estimate_lines l JOIN estimates e ON e.tenant_id=l.tenant_id AND e.id=l.estimate_id
+                                      WHERE l.tenant_id=m.tenant_id AND l.material_id=m.id AND l.project_id=$5
+                                        AND l.archived_at IS NULL AND e.archived_at IS NULL)))
+             ORDER BY m.name,m.id LIMIT $2 OFFSET $3`,
+            [
+              actor.tenant_id,
+              query.limit,
+              query.offset,
+              query.q ? likePattern(query.q) : null,
+              query.project_id ?? null,
+              withEstimate,
+            ],
+          )
+        ).rows,
+      };
+    },
   });
   add({
     method: 'GET',
@@ -285,7 +304,7 @@ export function operationRoutes(add: (r: Endpoint) => void) {
       version,
       action: z.enum(['accept', 'cancel', 'dispute']),
       quantity: qty.optional(),
-      reason: reason.optional(),
+      reason: optionalReason.optional(),
     }),
     idempotent: true,
     sensitive: true,
@@ -297,7 +316,7 @@ export function operationRoutes(add: (r: Endpoint) => void) {
     summary: 'Yangi yozuv bilan stock reversal',
     permission: 'stock.reverse',
     params: idParams,
-    body: z.strictObject({ reason }),
+    body: z.strictObject({ reason: optionalReason }),
     idempotent: true,
     sensitive: true,
     handler: async ({ db, actor, params, body }) => reverseStock(db, actor, params.id, body.reason),
@@ -503,7 +522,7 @@ export function operationRoutes(add: (r: Endpoint) => void) {
     summary: 'Smetani arxivlash; fakt va tarix o‘chmaydi',
     permission: 'estimates.edit',
     params: idParams,
-    body: z.strictObject({ version, reason }),
+    body: z.strictObject({ version, reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
       const estimate = await one(
@@ -516,7 +535,29 @@ export function operationRoutes(add: (r: Endpoint) => void) {
       await db.query('UPDATE estimates SET archived_at=now(),revision=revision+1 WHERE id=$1', [
         params.id,
       ]);
-      await audit(db, actor, 'estimate.archive', params.id, { reason: body.reason });
+      // Egasi (2026-11-28): shu smeta keltirgan, boshqa arxivlanmagan smetada va hech qanday ombor
+      // harakatida ishlatilmagan materiallar katalogdan arxivlanadi; muqobil nomlari bo'shatiladi.
+      const materials = (
+        await db.query(
+          `UPDATE materials m SET archived_at=now()
+           WHERE m.tenant_id=$1 AND m.archived_at IS NULL
+             AND m.id IN (SELECT l.material_id FROM estimate_lines l WHERE l.tenant_id=$1 AND l.estimate_id=$2 AND l.material_id IS NOT NULL)
+             AND NOT EXISTS(SELECT 1 FROM estimate_lines l JOIN estimates e ON e.tenant_id=l.tenant_id AND e.id=l.estimate_id
+                            WHERE l.tenant_id=$1 AND l.material_id=m.id AND l.archived_at IS NULL AND e.archived_at IS NULL)
+             AND NOT EXISTS(SELECT 1 FROM stock_commands c WHERE c.tenant_id=$1 AND c.material_id=m.id)
+           RETURNING m.id`,
+          [actor.tenant_id, params.id],
+        )
+      ).rows.map((r) => r.id as string);
+      if (materials.length)
+        await db.query('DELETE FROM material_aliases WHERE tenant_id=$1 AND material_id=ANY($2::uuid[])', [
+          actor.tenant_id,
+          materials,
+        ]);
+      await audit(db, actor, 'estimate.archive', params.id, {
+        reason: body.reason,
+        archived_materials: materials.length,
+      });
       return { ok: true };
     },
   });
@@ -823,7 +864,7 @@ export function operationRoutes(add: (r: Endpoint) => void) {
     path: '/v1/finance/documents/:id/reverse',
     summary: 'Moliyaviy reversal; manba sahifasining delete ruxsati tekshiriladi',
     params: idParams,
-    body: z.strictObject({ reason }),
+    body: z.strictObject({ reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) =>
       reverseFinance(db, actor, params.id, body.reason),

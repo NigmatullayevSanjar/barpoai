@@ -93,6 +93,10 @@ export const erpUz: Record<string, string> = {
   'projects.finance.paid': 'To‘langan',
   'projects.finance.debt': 'Kontragentlarga qarz',
   'projects.finance.advances': 'Berilgan avanslar',
+  'projects.finance.counterparty': 'Kontragent',
+  'projects.finance.counterparty_kind': 'Turi',
+  'projects.finance.amount': 'Summa',
+  'projects.finance.items_empty': 'Yozuvlar yo‘q',
   'projects.finance.income': 'Buyurtmachidan tushum',
   'projects.days_to_end': 'Tugashga {n} kun',
   'projects.overdue_by': 'Muddat {n} kun o‘tdi',
@@ -131,12 +135,6 @@ export const erpUz: Record<string, string> = {
   'employees.reset_hint':
     'Havola 30 daqiqa amal qiladi va bir marta ishlatiladi. Xodimning barcha sessiyalari bekor qilinadi.',
   'employees.reset_create': 'Havola yaratish',
-  'employees.overrides': 'Individual ruxsatlar',
-  'employees.overrides_hint':
-    'Rol huquqlaridan ustun: taqiq har doim ustun, ruxsat faqat o‘zingizda bor huquq uchun.',
-  'employees.override.inherit': 'Roldan',
-  'employees.override.grant': 'Ruxsat',
-  'employees.override.deny': 'Taqiq',
   'employees.effective': 'Amaldagi huquqlar',
   'employees.assignments': 'Obyekt biriktirishlari',
   'employees.add_assignment': 'Obyekt qo‘shish',
@@ -193,8 +191,7 @@ export const erpUz: Record<string, string> = {
   'premises.kind.commercial': 'Tijorat',
   'premises.kind.parking': 'Avtoturargoh',
   'premises.kind.storage': 'Omborxona',
-  'premises.import_hint':
-    '.xlsx faylni yuklang: avval shablonni yuklab oling va to‘ldiring. Yuklashdan oldin fayl tekshiriladi, hech narsa saqlanmaydi.',
+  'premises.import_hint': '.xlsx faylni yuklang. Yuklashdan oldin fayl tekshiriladi, hech narsa saqlanmaydi.',
   'premises.import_columns': 'Ustunlar',
   'premises.import_columns_list': 'Blok, Kirish, Qavat, Raqam, Tur, Xonalar, Maydon, m²',
   'premises.import_file': 'Fayl',

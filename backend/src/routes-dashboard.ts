@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { type Endpoint } from './http.js';
 import { one, audit, type Db, type Row } from './db.js';
 import { uuid, phone, version, date, queryBool } from './schemas.js';
-import { allowed, pageAllowed, projectScope } from './permissions.js';
+import { allowed, pageAllowed, projectScope, reportVisibleSql } from './permissions.js';
 import { invariant } from './errors.js';
 import { accessState } from './auth.js';
 import { notificationCategories } from './notify.js';
@@ -26,8 +26,8 @@ const todaySql = (col: string) =>
 // `workFactSql` endi estimates.ts da (vazifalar marshruti ham ishlatadi; dashboard ↔ work aylanma importi bo'lmasin).
 export { workFactSql } from './estimates.js';
 import { workFactSql } from './estimates.js';
-/** Rol doirasidagi stock hisoblari (ombor mudiri — biriktirilgan omborlar, prorab — omborlar va o'z hisobi). */
-const accountScopeSql = `($3<>'foreman' OR a.custodian_id IS NULL OR a.custodian_id=$4) AND ($3<>'warehouse_manager' OR a.warehouse_id IS NULL OR EXISTS(SELECT 1 FROM warehouse_assignments w WHERE w.tenant_id=a.tenant_id AND w.warehouse_id=a.warehouse_id AND w.user_id=$4))`;
+/** Rol doirasidagi stock hisoblari (ombor mudiri — biriktirilgan omborlar, prorab — faqat o'z hisobi, 2026-11-29). */
+const accountScopeSql = `($3<>'foreman' OR a.custodian_id=$4) AND ($3<>'warehouse_manager' OR a.warehouse_id IS NULL OR EXISTS(SELECT 1 FROM warehouse_assignments w WHERE w.tenant_id=a.tenant_id AND w.warehouse_id=a.warehouse_id AND w.user_id=$4))`;
 /** Xarajat yozuvlari ($1 tenant, $2 obyektlar): tur va hisob sanasi. Hujjat — `document_date`, ombor sarfida hujjat sanasi yo'q,
  *  shuning uchun yozuvning Toshkent sanasi. Storno asl hujjat turida hisoblanadi. Yetkazib beruvchi invoysi xarajat emas (clearing). */
 const expenseSql = `SELECT j.amount,CASE WHEN j.stock_command_id IS NOT NULL THEN 'material' ELSE coalesce(o.kind,f.kind) END kind,
@@ -169,11 +169,11 @@ async function dashboard(db: Db, actor: Row, query: Row) {
   if (canReports) {
     const counts = await one(
       db,
-      `SELECT count(*) FILTER(WHERE status='submitted')::int pending_review,
-              count(*) FILTER(WHERE status='returned' AND author_id=$3)::int my_returned,
-              count(*) FILTER(WHERE report_date>=$5::date AND report_date<$6::date)::int in_period
-       FROM reports WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND archived_at IS NULL AND ($4 OR author_id=$3)`,
-      [...scope, actor.id, reviewReports, period.from, period.until],
+      `SELECT count(*) FILTER(WHERE r.status='submitted' AND r.author_id<>$3 AND (r.recipient_id=$3 OR (r.recipient_id IS NULL AND $4)))::int pending_review,
+              count(*) FILTER(WHERE r.status='returned' AND r.author_id=$3)::int my_returned,
+              count(*) FILTER(WHERE r.report_date>=$5::date AND r.report_date<$6::date)::int in_period
+       FROM reports r WHERE r.tenant_id=$1 AND r.project_id=ANY($2::uuid[]) AND r.archived_at IS NULL AND ${reportVisibleSql('$3', '$7', '$4', '$8')}`,
+      [...scope, actor.id, reviewReports, period.from, period.until, actor.role === 'tenant_admin', actor.role === 'pto_engineer'],
     );
     result.reports = { ...counts, pending_review: reviewReports ? counts.pending_review : null };
   }

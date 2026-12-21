@@ -331,7 +331,7 @@ export function EstimateDetailPage() {
             <p>{t('est.archive_confirm')}</p>
             <Textarea
               label={t('common.reason')}
-              hint={t('common.reason_hint')}
+              hint={t('common.reason_optional')}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
@@ -851,7 +851,7 @@ function HeaderModal({
   const [laborRateSource, setLaborRateSource] = useState(estimate.labor_rate_source ?? '');
   const [contractNumber, setContractNumber] = useState(estimate.contract_number ?? '');
   const [contractDate, setContractDate] = useState(estimate.contract_date ?? '');
-  const [contractAmount, setContractAmount] = useState(estimate.contract_amount ?? '');
+  const [contractAmount, setContractAmount] = useState(trimZeros(estimate.contract_amount ?? ''));
   const [amountError, setAmountError] = useState('');
   const mutation = useMutation({
     mutationFn: (body: Record<string, string | null>) =>

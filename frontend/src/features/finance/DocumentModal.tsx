@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { formatDate, formatMoney, formatQuantity, todayIso } from '@/lib/format';
+import { formatDate, formatMoney, formatQuantity, todayIso, trimZeros } from '@/lib/format';
 import { Alert, Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { normalizeNumber, useZones } from '@/features/estimates/model';
@@ -33,7 +33,7 @@ export function DocumentModal({ projectId, kinds, initialKind, preset, onClose }
   const [counterpartyName, setCounterpartyName] = useState<string | undefined>();
   const [cashAccount, setCashAccount] = useState('');
   const [targetCash, setTargetCash] = useState('');
-  const [amount, setAmount] = useState(preset?.amount ?? '');
+  const [amount, setAmount] = useState(trimZeros(preset?.amount ?? ''));
   const [date, setDate] = useState(todayIso());
   const [due, setDue] = useState('');
   const [reference, setReference] = useState('');
@@ -78,7 +78,6 @@ export function DocumentModal({ projectId, kinds, initialKind, preset, onClose }
   );
   const valid =
     amount &&
-    description.trim().length >= 5 &&
     (!needsCounterparty || counterparty) &&
     (!needsCash || cashAccount) &&
     (kind !== 'cash_transfer' || (targetCash && targetCash !== cashAccount)) &&
@@ -267,7 +266,7 @@ export function DocumentModal({ projectId, kinds, initialKind, preset, onClose }
         </div>
         <Textarea
           label={t('fin.description')}
-          hint={t('common.reason_hint')}
+          hint={t('common.reason_optional')}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />

@@ -2,7 +2,7 @@
 
 Tasdiqlangan: 10 rol; bitta xodim bitta kompaniya va bitta rol. Yangi foydalanuvchi talabi: mijoz admini har bir rol va sahifa uchun create/read/update/delete huquqlarini alohida belgilaydi. Bazaviy rol jadvali quyida muhandislik defaultidir, biznes tomonidan majburiy tasdiqlangan matritsa emas.
 
-Mijoz admini ruxsatlarni boshqarish (permissions) sahifasini o‘zida saqlaydi: bu rollarni boshqarishni delegatsiya orqali egallab olish va adminni bloklab qo‘yishdan himoya qiladi. Platforma rollarini tenant admin boshqarmaydi.
+«Rollar va ruxsatlar» sahifasi mijoz admini interfeysidan olib tashlangan (egasi, 2026-11-29); quyidagi API va saqlangan sozlamalar o‘z kuchida. `permissions` sahifasi faqat adminniki: bu rollarni boshqarishni delegatsiya orqali egallab olish va adminni bloklab qo‘yishdan himoya qiladi. Platforma rollarini tenant admin boshqarmaydi.
 
 ## Baholash tartibi
 
@@ -40,8 +40,8 @@ POST /v1/company/role-permissions optimistic version + idempotency bilan saqlayd
 | tasks.read | tasks / read | — | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | tasks.manage | tasks / update | — | — | — | ✓ | ✓ | — | — | — | ✓ | — |
 | reports.read | reports / read | — | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| reports.submit | reports / create | — | — | — | ✓ | ✓ | — | — | — | ✓ | ✓ |
-| reports.review | reports / update | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
+| reports.submit | reports / create | — | — | — | ✓ | ✓ | — | — | — | ✓ | — |
+| reports.review | reports / update | — | — | — | ✓ | — | — | — | — | ✓ | — |
 | files.read | files / read | — | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | files.write | files / create | — | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | integrations.read | integrations / read | — | — | — | ✓ | — | — | — | — | — | — |

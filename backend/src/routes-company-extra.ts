@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { type Endpoint } from './http.js';
 import { one, audit } from './db.js';
 import { uuid, idParams, pageQuery } from './schemas.js';
-import { projectScope, permissions, allowed } from './permissions.js';
+import { projectScope, permissions, allowed, employeeScope } from './permissions.js';
 import { invariant } from './errors.js';
 import { workFactSql } from './routes-dashboard.js';
 import { dec, quantity } from './money.js';
@@ -91,6 +91,22 @@ export function companyExtraRoutes(add: (r: Endpoint) => void) {
             [actor.tenant_id, params.id],
           )
         : null;
+      // Egasi (2026-11-29): qarz va avans kartasi bosilganda — kontragentlar bo'yicha ro'yxat (nolga teng bo'lmaganlari)
+      if (finance) {
+        const byCounterparty = (account: string, sign: number) =>
+          db
+            .query(
+              `SELECT j.counterparty_id,c.name,c.kind,(${sign}*sum(j.amount))::numeric(20,2)::text amount
+               FROM journal_entries j LEFT JOIN counterparties c ON c.tenant_id=j.tenant_id AND c.id=j.counterparty_id
+               WHERE j.tenant_id=$1 AND j.project_id=$2 AND j.account=$3
+               GROUP BY j.counterparty_id,c.name,c.kind HAVING sum(j.amount)<>0
+               ORDER BY ${sign}*sum(j.amount) DESC,c.name`,
+              [actor.tenant_id, params.id, account],
+            )
+            .then((r) => r.rows);
+        finance.debt_items = await byCounterparty('payable', -1);
+        finance.advance_items = await byCounterparty('advance', 1);
+      }
       return {
         ...project,
         zones,
@@ -207,10 +223,13 @@ export function companyExtraRoutes(add: (r: Endpoint) => void) {
     action: 'read',
     params: idParams,
     handler: async ({ db, actor, params }) => {
+      // Doiradan tashqaridagi xodim (bosh muhandisning boshqa obyekti) — 404.
+      const scope = employeeScope(actor);
       const user = await one(
         db,
-        'SELECT id,login,display_name,phone,role,active,must_change_password,position,hired_at,version,created_at FROM users WHERE tenant_id=$1 AND id=$2',
-        [actor.tenant_id, params.id],
+        `SELECT u.id,u.login,u.display_name,u.phone,u.role,u.active,u.must_change_password,u.position,u.hired_at,u.version,u.created_at
+           FROM users u WHERE u.tenant_id=$1 AND u.id=$2 AND ${scope.sql('$3')}`,
+        [actor.tenant_id, params.id, scope.userId],
       );
       const projects = (
         await db.query(

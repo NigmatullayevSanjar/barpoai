@@ -201,7 +201,7 @@ export function StockPage() {
       {tab === 'movements' && sel.projectId && (
         <MovementsTab key={`${sel.projectId}:${kindParam}`} projectId={sel.projectId} initialKind={kindParam} />
       )}
-      {tab === 'materials' && <MaterialsTab />}
+      {tab === 'materials' && sel.projectId && <MaterialsTab key={sel.projectId} projectId={sel.projectId} />}
       {tab === 'customer' && sel.projectId && (
         <CustomerMaterialsTab key={sel.projectId} projectId={sel.projectId} />
       )}
@@ -432,11 +432,14 @@ function BalancesTab({
       <div className="toolbar">
         <Select aria-label={t('stock.account')} value={account} onChange={(e) => setAccount(e.target.value)}>
           <option value="all">{t('stock.all_accounts')}</option>
-          {d.accounts.map((a) => (
+          {/* Prorab ombor qoldig'ini ko'rmaydi (egasi, 2026-11-29): ombor hisobi faqat qaytarish manzili */}
+          {d.accounts
+            .filter((a) => me?.role !== 'foreman' || a.kind === 'custody')
+            .map((a) => (
             <option key={a.id} value={a.id}>
               {t(`stock.account.${a.kind}`)}: {a.name}
             </option>
-          ))}
+            ))}
         </Select>
         <SearchInput value={search} onChange={setSearch} />
         <span className="spacer" />
@@ -561,7 +564,7 @@ function MovementsTab({ projectId, initialKind = '' }: { projectId: string; init
   const { permissions } = useAuth();
   const has = (p: string) => Boolean(permissions?.permissions.includes(p));
   const [status, setStatus] = useState<string>('open');
-  // Menyudagi "Transferlar" bandi kind=transfer bilan keladi
+  // Bosh sahifadagi "Jo'natmalar" kartasi kind=transfer bilan keladi
   const [kind, setKind] = useState<string>(initialKind);
   // Figma "Kirim/Chiqim" segmenti (Barchasi/Kirimlar/Chiqimlar) — serverda `direction` filtri
   const [direction, setDirection] = useState<Direction>('');
@@ -753,15 +756,18 @@ function MovementsTab({ projectId, initialKind = '' }: { projectId: string; init
   );
 }
 
-function MaterialsTab() {
+// Tanlangan obyektning materiallari: ombor harakati bor yoki obyekt smetasidagilar (egasi, 2026-11-28).
+function MaterialsTab({ projectId }: { projectId: string }) {
   const { t } = useT();
   const { me, permissions } = useAuth();
   const queryClient = useQueryClient();
   const list = useListState();
   const materials = useQuery({
-    queryKey: ['materials', list.q, list.offset, list.limit],
+    queryKey: ['materials', projectId, list.q, list.offset, list.limit],
     queryFn: () =>
-      api<ListResponse<Material>>(`/v1/materials${qs({ q: list.q, limit: list.limit, offset: list.offset })}`),
+      api<ListResponse<Material>>(
+        `/v1/materials${qs({ project_id: projectId, q: list.q, limit: list.limit, offset: list.offset })}`,
+      ),
   });
   const [create, setCreate] = useState(false);
   // Admin materiallarni faqat ko'radi (2026-10-16); server ham rad etadi.

@@ -153,7 +153,7 @@ export const stockUz: Record<string, string> = {
   'stock.fulfill_from': 'Qaysi ombordan',
   'stock.fulfill_to': 'Kimga (brigadir hisobi)',
   'stock.request_sent': 'So‘rov yuborildi; ombor mudiri xabardor qilindi.',
-  'stock.materials_empty': 'Materiallar katalogi bo‘sh',
+  'stock.materials_empty': 'Bu obyektda materiallar yo‘q: smeta yuklanmagan va ombor harakati bo‘lmagan',
   'stock.material_unit': 'Birlik',
   'stock.saved': 'Harakat saqlandi',
   'stock.transfer_hint': 'Chiqim rezerv yaratadi; prorab qabul qilgach qoldiq uning hisobiga o‘tadi.',

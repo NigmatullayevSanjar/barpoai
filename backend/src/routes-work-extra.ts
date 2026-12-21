@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { type Endpoint } from './http.js';
 import { one, audit, type Db, type Row } from './db.js';
-import { uuid, idParams, reason, pageQuery } from './schemas.js';
-import { projectScope, allowed } from './permissions.js';
+import { uuid, idParams, optionalReason, pageQuery } from './schemas.js';
+import { projectScope, allowed, canSeeReport } from './permissions.js';
 import { invariant } from './errors.js';
 import { notify } from './notify.js';
 import { quantity } from './money.js';
@@ -44,7 +44,7 @@ export async function correctProgress(
     project_id: entry.project_id,
     kind: 'progress.corrected',
     title: '✏️ Progress tuzatildi',
-    body: `Farq: ${quantity(quantityDelta)}\nSabab: ${reasonText}`,
+    body: `Farq: ${quantity(quantityDelta)}${reasonText ? `\nSabab: ${reasonText}` : ''}`,
     payload: { report_id: entry.report_id },
     dedup_key: `progress.correct:${row.id}`,
   });
@@ -70,6 +70,7 @@ export function workExtraRoutes(add: (r: Endpoint) => void) {
       await projectScope(db, actor, task.project_id);
       invariant(
         (await allowed(db, actor, 'tasks.manage')) ||
+          actor.role === 'pto_engineer' ||
           task.assignee_id === actor.id ||
           task.reviewer_id === actor.id,
         'NOT_FOUND',
@@ -112,15 +113,15 @@ export function workExtraRoutes(add: (r: Endpoint) => void) {
     handler: async ({ db, actor, params }) => {
       const report = await one(
         db,
-        `SELECT r.*,u.display_name author_name,rb.display_name reviewed_by_name,z.name zone_name,p.name project_name,
+        `SELECT r.*,u.display_name author_name,rb.display_name reviewed_by_name,rc.display_name recipient_name,z.name zone_name,p.name project_name,
                 l.description estimate_line_name,l.unit_id estimate_unit,l.effective_quantity::text estimate_plan_quantity
-         FROM reports r JOIN users u ON u.id=r.author_id LEFT JOIN users rb ON rb.id=r.reviewed_by LEFT JOIN zones z ON z.id=r.zone_id JOIN projects p ON p.id=r.project_id
+         FROM reports r JOIN users u ON u.id=r.author_id LEFT JOIN users rb ON rb.id=r.reviewed_by LEFT JOIN users rc ON rc.id=r.recipient_id LEFT JOIN zones z ON z.id=r.zone_id JOIN projects p ON p.id=r.project_id
          LEFT JOIN estimate_lines l ON l.id=r.estimate_line_id WHERE r.tenant_id=$1 AND r.id=$2 AND r.archived_at IS NULL`,
         [actor.tenant_id, params.id],
       );
       await projectScope(db, actor, report.project_id);
       invariant(
-        report.author_id === actor.id || (await allowed(db, actor, 'reports.review')),
+        await canSeeReport(db, actor, report),
         'NOT_FOUND',
         404,
       );
@@ -158,7 +159,7 @@ export function workExtraRoutes(add: (r: Endpoint) => void) {
     params: idParams,
     body: z.strictObject({
       quantity_delta: z.string().regex(/^-?(0|[1-9]\d{0,17})(\.\d{1,6})?$/),
-      reason,
+      reason: optionalReason,
     }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) =>

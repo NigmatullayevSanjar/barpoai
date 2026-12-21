@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { type Endpoint } from './http.js';
 import { one, audit } from './db.js';
-import { idParams, version, reason, uuid, text, timestamp, date } from './schemas.js';
+import { idParams, version, optionalReason, uuid, text, timestamp, date } from './schemas.js';
 import { assertEstimateLine } from './estimates.js';
 import { projectScope, assignedUser } from './permissions.js';
 import { invariant } from './errors.js';
@@ -12,7 +12,7 @@ export function lifecycleRoutes(add: (r: Endpoint) => void) {
     summary: 'Obyektni arxivlash; ledger saqlanadi',
     permission: 'projects.write',
     params: idParams,
-    body: z.strictObject({ version, reason }),
+    body: z.strictObject({ version, reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
       await projectScope(db, actor, params.id);
@@ -108,7 +108,7 @@ export function lifecycleRoutes(add: (r: Endpoint) => void) {
     summary: 'Ochiq vazifani arxivlash',
     permission: 'tasks.manage',
     params: idParams,
-    body: z.strictObject({ version, reason }),
+    body: z.strictObject({ version, reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
       const task = await one(db, 'SELECT * FROM tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE', [
@@ -131,7 +131,7 @@ export function lifecycleRoutes(add: (r: Endpoint) => void) {
     summary: 'Qaytarilgan hisobotni arxivlash; qabul qilingan fakt o‘chmaydi',
     permission: 'reports.submit',
     params: idParams,
-    body: z.strictObject({ version, reason }),
+    body: z.strictObject({ version, reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
       const report = await one(
@@ -156,7 +156,7 @@ export function lifecycleRoutes(add: (r: Endpoint) => void) {
     summary: 'Private faylni arxivlash',
     permission: 'files.write',
     params: idParams,
-    body: z.strictObject({ reason }),
+    body: z.strictObject({ reason: optionalReason }),
     idempotent: true,
     handler: async ({ db, actor, params, body }) => {
       const file = await one(db, 'SELECT * FROM files WHERE tenant_id=$1 AND id=$2 FOR UPDATE', [

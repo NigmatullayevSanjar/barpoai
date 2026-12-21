@@ -285,7 +285,7 @@ Hisob (rejaning 4-bo‘limi, `backend/src/pricing.ts`, hammasi decimal.js bilan,
 - `brigadier` roli yo‘q (migratsiya 034: brigadirlar `foreman` bo‘ladi, ularning `role_page_permissions` qatorlari o‘chadi, har bir prorab biriktirilgan obyektida custody hisobiga ega; 035: rol cheklovlari brigadirsiz). Xodim yaratish, rolni prorabga o‘zgartirish va obyektga biriktirishda prorab custody hisobi avtomatik ochiladi.
 - Ombor mudiri materialni so‘rovsiz prorabga beradi («Chiqim»): transfer qabul qiluvchisi faqat prorab (`FOREMAN_REQUIRED`). Prorab qisman yoki to‘liq qabul qiladi, rad etadi (dispute), qaytaradi.
 - Prorab sarfni tasdiqsiz yozadi (darhol xarajat). Talabnomalar (`/v1/stock/requests`, Telegram «Material so‘rash») butunlay olib tashlangan; overview `pending` = `{transfers, returns}`.
-- Kunlik hisobotni prorab yozadi (`reports.submit`), bosh muhandis yoki mijoz admini qabul qiladi (`reports.review`); prorabda `reports.review` va `stock.review` yo‘q (admin sahifa matritsasi orqali alohida ochishi mumkin).
+- Kunlik hisobotni prorab yozadi (`reports.submit`) va obyekt bosh muhandisiga yuboradi; faqat oluvchi qabul qiladi (2026-11-29, quyidagi bo‘lim); prorabda `reports.review` va `stock.review` yo‘q.
 - Akkord va brigadir avanslari yo‘q (yuqoridagi bo‘limga qarang).
 
 ## Narxsiz kirim, narxni buxgalter beradi (2026-11-23, egasi qarori)
@@ -297,7 +297,19 @@ Hisob (rejaning 4-bo‘limi, `backend/src/pricing.ts`, hammasi decimal.js bilan,
 
 ## PTO injeneri roli (2026-11-24, egasi qarori D44)
 
-- Rol `pto_engineer` (migratsiya 039 `users_role_check` va `role_page_permissions_role_check` ga qo‘shadi). Asosiy huquqlar (`basePermissions.pto_engineer`): `projects.read`, `tasks.read`, `reports.read`, `files.read`, `files.write`, `estimates.read`, `estimates.import`, `estimates.edit`, `prices.read`, `stock.read`, `reports.submit`, `reports.review`.
+- Rol `pto_engineer` (migratsiya 039 `users_role_check` va `role_page_permissions_role_check` ga qo‘shadi). Asosiy huquqlar (`basePermissions.pto_engineer`): `projects.read`, `tasks.read`, `reports.read`, `files.read`, `files.write`, `estimates.read`, `estimates.import`, `estimates.edit`, `prices.read`, `stock.read` (2026-11-29 dan `reports.submit` va `reports.review` yo‘q).
 - Yo‘q: `projects.write` (obyekt/blok yaratmaydi), `tasks.manage`, `employees.read`, moliya (`finance.*`, `pricing.*`), ombor amallari. Smeta arxivi mijoz adminida (D24). Admin rol matritsasi orqali o‘zgartirishi mumkin.
 - Dalolatnoma (`GET /v1/estimates/:id/acts`, `/acts/export`): huquq `prices.read`, sahifa tekshiruvi `estimates` (N-02 tuzatildi: avval sahifa `finance` edi va moliya sahifasisiz bosh muhandis 403 `PAGE_ACTION_FORBIDDEN` olardi).
 - Obyekt kartasidagi «mas’ul» (prorab yoki bosh muhandis) PTO injenerini olmaydi.
+
+## Egasi qarorlari (2026-11-29)
+
+- **Bitta obyektda har roldan bitta xodim:** bosh muhandis, prorab, PTO injeneri, finansist va ombor mudiri obyektga bittadan (faol) biriktiriladi. Ikkinchisi — `PROJECT_ROLE_TAKEN` (409): xodim yaratishda, obyektga biriktirishda, rolni o‘zgartirishda va nofaol xodimni qayta faollashtirishda tekshiriladi (`assertProjectRoleFree`). Buxgalter va mijoz admini cheklanmaydi. Avval eskisini obyektdan olib tashlash kerak.
+- **Hisobot oluvchisi** (`reports.recipient_id`, migratsiya 040): prorab hisobotini obyektga biriktirilgan bosh muhandisga, bosh muhandis (va boshqa muallif) — mijoz adminiga yuboradi; formada «Kimga» tanlanadi (`GET /v1/reports/recipients`, birinchisi standart; ro‘yxatda yo‘q oluvchi — `REPORT_RECIPIENT_INVALID`, oluvchi yo‘q — `REPORT_RECIPIENT_MISSING`). Telegram hisoboti standart oluvchiga ketadi. Hisobotni faqat oluvchi qabul qiladi yoki qaytaradi (`REPORT_NOT_RECIPIENT`, 403); oluvchisiz eski hisobotlarni avvalgidek `reports.review` egasi. Ko‘rinish: muallif, oluvchi va mijoz admini; bildirishnoma faqat oluvchiga.
+- **PTO injeneri** hisobot yubormaydi va tasdiqlamaydi; faqat qabul qilingan hisobotlarni ko‘radi; obyektning barcha vazifalarini (faqat ko‘rish) ko‘radi.
+- **Prorab ombor qoldig‘ini ko‘rmaydi:** qoldiqlar, harakatlar, bosh sahifa va Telegram faqat o‘z qo‘lidagi (custody) hisob bo‘yicha; ombor hisobi faqat qaytarish manzili sifatida ro‘yxatda; ombor qoldig‘i va ledgeri — 404. Obyekt kartasida prorabga «Xodimlar» va «Omborlar» tablari ko‘rinmaydi.
+- **Sabab va izoh ixtiyoriy** (kompaniya ichida): ombor harakati, inventarizatsiya, storno (ombor va moliya), moliya hujjati izohi, to‘lov so‘rovi maqsadi, arxivlash (obyekt, vazifa, hisobot, smeta, fayl), hisobot tekshiruvi, progress tuzatish, vazifani qaytarish. Bo‘sh bo‘lsa `''` saqlanadi. Hisobot matni va platforma sabablari (kompaniyani bloklash va h.k.) majburiyligicha qoladi.
+- **«Rollar va ruxsatlar»** sahifasi va xodim kartasidagi individual ruxsatlar mijoz admini interfeysidan olib tashlandi; API (`/v1/company/role-permissions`, `/v1/employees/:id/permissions`) va avval saqlangan sozlamalar o‘z kuchida.
+- Ombor mudiri menyusida «Transferlar» yo‘q (chiqimlar «Kirim/Chiqim»da).
+- Obyekt moliya kartasida «Kontragentlarga qarz» va «Berilgan avanslar» bosilganda kontragentlar bo‘yicha ro‘yxat chiqadi (`finance.debt_items`, `finance.advance_items`).
+- Buxgalter ish haqi yozuviga xodimni `GET /v1/finance/payroll/employees` dan tanlaydi (unda `employees.read` yo‘q edi, ro‘yxat bo‘sh chiqardi).

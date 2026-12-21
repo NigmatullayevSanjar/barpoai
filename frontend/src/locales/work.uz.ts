@@ -1,4 +1,6 @@
 export const workUz: Record<string, string> = {
+  'reports.recipient': 'Kimga',
+  'reports.no_recipient': 'Obyektga bosh muhandis biriktirilmagan: hisobotni yuboradigan odam yo‘q',
   'tasks.title': 'Vazifalar va ish rejalari',
   'tasks.sub': 'Qurilish jarayonidagi kundalik vazifalar va monitoring taqsimoti',
   'tasks.search': 'Vazifalarni qidirish…',
@@ -41,7 +43,6 @@ export const workUz: Record<string, string> = {
   'tasks.submit': 'Tekshiruvga yuborish',
   'tasks.accept': 'Qabul qilish',
   'tasks.return': 'Qaytarish',
-  'tasks.return_reason': 'Qaytarish sababi',
   'tasks.archive': 'Arxivlash',
   'tasks.archive_confirm':
     'Vazifa arxivlanadi (bekor qilinadi). Tekshiruvdagi yoki qabul qilingan vazifani arxivlab bo‘lmaydi.',
@@ -133,7 +134,6 @@ export const workUz: Record<string, string> = {
     'Bu zonada smeta ish qatorlari yo‘q; boshqa zonani tanlang yoki miqdorsiz yuboring.',
   'error.PROGRESS_LINE_REQUIRED': 'Progress miqdori va smeta qatori birga kiritiladi.',
   'error.MATERIAL_IS_NOT_WORK_PROGRESS': 'Material qatori ish progressi emas.',
-  'error.RETURN_REASON_REQUIRED': 'Qaytarish sababi kerak.',
   'error.TASK_LOCKED': 'Tekshiruvdagi yoki qabul qilingan vazifani o‘zgartirib bo‘lmaydi.',
   'error.REPORT_LOCKED': 'Faqat qaytarilgan hisobotni arxivlash mumkin.',
   'error.REPORT_FILE_LOCKED': 'Qabul qilingan hisobot fayllari o‘zgarmaydi.',

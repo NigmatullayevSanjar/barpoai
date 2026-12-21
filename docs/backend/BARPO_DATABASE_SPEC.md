@@ -1262,6 +1262,17 @@ ALTER TABLE role_page_permissions ADD CONSTRAINT role_page_permissions_role_chec
 
 ```
 
+## 040_report_recipient.sql
+
+```sql
+-- Egasi (2026-11-29): hisobot oluvchisi. Prorab hisobotini obyekt bosh muhandisiga, bosh muhandis — mijoz adminiga
+-- yuboradi; hisobotni faqat oluvchi qabul qiladi yoki qaytaradi. Eski hisobotlarda oluvchi yo'q (NULL): ularni
+-- avvalgidek `reports.review` huquqi borlar tekshiradi.
+ALTER TABLE reports ADD COLUMN recipient_id uuid;
+ALTER TABLE reports ADD CONSTRAINT reports_recipient_fk FOREIGN KEY(tenant_id,recipient_id) REFERENCES users(tenant_id,id);
+
+```
+
 ## Jadvallararo invariantlar
 
 Tenant + resurs composite FK boshqa kompaniya havolasini rad etadi. Ombor/project, zona/project, smeta/project, journal/source/project va file/report/project bog‘lanishlari composite FK bilan yopilgan. Source material ledgerga mosligi FK bilan tekshiriladi. Stock projection va immutable ledger summasi deferred constraint trigger bilan tenglashtiriladi. Oylik smeta miqdori deferred trigger bilan tekshiriladi. Journal har source uchun commit vaqtida nolga teng bo‘lishi shart.

@@ -76,6 +76,9 @@ export type Report = {
   status: 'submitted' | 'returned' | 'accepted';
   reviewed_by: string | null;
   reviewed_by_name: string | null;
+  /** Hisobot oluvchisi (egasi, 2026-11-29); eski hisobotlarda yo'q */
+  recipient_id: string | null;
+  recipient_name: string | null;
   file_count: number;
   version: number;
   created_at: string;

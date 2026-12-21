@@ -5,7 +5,6 @@ export const dashboardUz: Record<string, string> = {
   'nav.stock_movements': 'Kirim/Chiqim',
   'nav.warehouses': 'Omborlar',
   'nav.requests': 'Talabnomalar',
-  'nav.transfers': 'Transferlar',
   'nav.inventory': 'Inventarizatsiya',
   'nav.materials_catalog': 'Materiallar',
   'nav.material_accept': 'Material qabul',
